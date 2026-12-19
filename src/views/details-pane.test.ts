@@ -40,13 +40,27 @@ function detailsColumn(app: TestApp) {
   return corner
 }
 
-/** The details pane's rows inside its border, with each run of spaces made one. */
+/** The details pane's rows inside its border, without the scroll bar's thumb, with each run of spaces made one. */
 function pane(app: TestApp) {
   const x = detailsColumn(app)
   return app
     .screen()
     .slice(2)
-    .map((line) => line.slice(x + 1).replace(/│\s*$/, "").replace(/\s+/g, " ").trim())
+    .map((line) =>
+      line
+        .slice(x + 1)
+        .replace(/│\s*$/, "")
+        .replace(/┃\s*$/, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+}
+
+/** The details pane's rows that are drawn highlighted, as `pane` gives them. */
+function highlightedRows(app: TestApp) {
+  // Inside the border and the pane's padding.
+  const x = detailsColumn(app) + 2
+  return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
 }
 
 /** The details pane's title, in its top border. */
@@ -206,5 +220,82 @@ describe("the details pane", () => {
 
     app.press("shift+tab")
     assert.ok(help().startsWith(detailsKeys), help())
+  })
+
+  test("highlights one field at a time while it has the focus", async () => {
+    const { app } = await open("healthy-install", { columns: 120, rows: 40 })
+    app.press("j")
+    assert.deepEqual(highlightedRows(app), [], "nothing is highlighted while the tree has the focus")
+
+    app.press("tab")
+    assert.deepEqual(highlightedRows(app), ["Phase Running"])
+    app.press("j")
+    assert.deepEqual(highlightedRows(app), ["Message –"])
+    app.press("down")
+    assert.deepEqual(highlightedRows(app), ["URL https://solo-io-ui.default.educates.test"])
+    app.press("k")
+    app.press("up")
+    app.press("k")
+    assert.deepEqual(highlightedRows(app), ["Phase Running"], "the highlight stops at the first field")
+    app.press("end")
+    assert.deepEqual(highlightedRows(app), ["Sessions none"])
+    app.press("j")
+    assert.deepEqual(highlightedRows(app), ["Sessions none"], "and at the last")
+    app.press("home")
+    for (const key of ["j", "j", "j", "j"]) {
+      app.press(key)
+    }
+    const workshops = highlightedRows(app)
+    assert.equal(workshops.length, 11, "a field's every row is highlighted")
+    assert.equal(workshops[0], "Workshops lab-a01-llm-consumption")
+
+    app.press("tab")
+    assert.deepEqual(highlightedRows(app), [])
+  })
+
+  test("keeps the highlighted field in view, and starts at the first field of each node", async () => {
+    const { app } = await open("healthy-install", { columns: 120, rows: 20 })
+    app.press("j")
+    app.press("tab")
+    const shown = () => pane(app).filter((row) => row !== "")
+    assert.equal(shown()[1], "Phase Running")
+    app.press("end")
+    assert.deepEqual(highlightedRows(app), ["Sessions none"])
+    assert.ok(!shown().includes("Phase Running"), "the Status scrolled down")
+    app.press("home")
+    assert.equal(shown()[1], "Phase Running")
+    assert.deepEqual(highlightedRows(app), ["Phase Running"])
+
+    app.press("end")
+    app.press("tab")
+    app.press("j")
+    app.press("tab")
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
+    assert.deepEqual(highlightedRows(app), ["Phase Running"])
+  })
+
+  test("keeps the highlight on its field as the store changes", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    scenario.releaseThrough((document) => document === sessions[0])
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l", "tab", "end", "k"]) {
+      app.press(key)
+    }
+    assert.deepEqual(highlightedRows(app), ["Allocation none"])
+    scenario.releaseThrough((document) => document.watch === "watch.workshopallocations")
+    assert.deepEqual(highlightedRows(app), ["Allocation –"])
+  })
+
+  test("scrolls with the wheel, leaving the highlight where it is", async () => {
+    const { app } = await open("healthy-install", { columns: 120, rows: 20 })
+    app.press("j")
+    app.press("tab")
+    const at = app.find("Phase")
+    assert.ok(at)
+    app.wheel(at.x + 4, at.y, "down")
+    assert.ok(!pane(app).includes("Phase Running"), "the Status scrolled down")
+    assert.deepEqual(highlightedRows(app), [], "the highlighted field is out of view")
+    app.press("j")
+    assert.deepEqual(highlightedRows(app), ["Message –"], "a move brings it back into view")
   })
 })

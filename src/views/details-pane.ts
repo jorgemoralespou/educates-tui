@@ -37,6 +37,8 @@ export interface DetailsPane {
   move(to: FieldMove): boolean
   /** Whether the details pane has the focus. */
   focused(): boolean
+  /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
+  field(): Field | null
 }
 
 /** A count of sessions by phase on one line, or "none". */
@@ -142,12 +144,42 @@ export function createDetailsPane(store: Store): DetailsPane {
   let tab = "status"
   let offset = 0
   let hasFocus = false
+  /** The node drawn last: another one starts at its first field, scrolled to the top. */
+  let shownNode = ""
+  /** The fields drawn last, and the index of the highlighted one. */
+  let fields: Field[] = []
+  let highlighted = 0
+  /** Whether the next draw scrolls the highlighted field into view: after it moved. */
+  let reveal = false
+
+  /** Scrolls so that every row of the highlighted field is in view, or its first when it's taller. */
+  function revealHighlighted(rows: readonly Row[], height: number) {
+    const first = rows.findIndex((row) => row.field === highlighted)
+    let last = first
+    while (rows[last + 1]?.field === highlighted) {
+      last++
+    }
+    if (first < 0) {
+      return
+    }
+    if (last >= offset + height) {
+      offset = last - height + 1
+    }
+    if (first < offset) {
+      offset = first
+    }
+  }
 
   function drawStatus(frame: Frame, area: Rect, details: Details | null) {
     const muted = frame.theme.muted
-    const fields = details ? statusFields(frame.theme, details) : []
+    fields = details ? statusFields(frame.theme, details) : []
+    highlighted = Math.max(0, Math.min(highlighted, fields.length - 1))
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
     const { rows, labels } = layOut(fields, area.columns - 1)
+    if (reveal) {
+      revealHighlighted(rows, area.rows)
+      reveal = false
+    }
     const hint = "Select a portal, an environment or a session to see its status."
     ScrollArea.Root(
       frame,
@@ -156,7 +188,13 @@ export function createDetailsPane(store: Store): DetailsPane {
         label: "Status",
         total: details ? rows.length : 1,
         offset,
-        onOffsetChange: (next) => {
+        onOffsetChange: (next, change) => {
+          // The keys move the highlighted field, which the view follows: declined here, the keys
+          // go on to the app's. The wheel scrolls.
+          if (change.reason === "keyboard") {
+            change.cancel()
+            return
+          }
           offset = next
         },
       },
@@ -170,10 +208,16 @@ export function createDetailsPane(store: Store): DetailsPane {
             return
           }
           const first = viewport.api.offset()
+          const { columns } = viewport.rect
           for (let at = 0; at < viewport.rect.rows && first + at < rows.length; at++) {
             const row = rows[first + at]
             const field = row ? fields[row.field] : undefined
             if (!row || !field) {
+              continue
+            }
+            if (viewport.focused && row.field === highlighted) {
+              const line = row.label.padEnd(labels) + row.line
+              text(frame, x, y + at, line.padEnd(columns), frame.theme.highlight, viewport.rect)
               continue
             }
             text(frame, x, y + at, row.label, muted, viewport.rect)
@@ -185,6 +229,11 @@ export function createDetailsPane(store: Store): DetailsPane {
   }
 
   function draw(frame: Frame, rect: Rect, selected: string) {
+    if (selected !== shownNode) {
+      shownNode = selected
+      highlighted = 0
+      offset = 0
+    }
     const details = store.details(selected)
     const title = details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
@@ -216,7 +265,17 @@ export function createDetailsPane(store: Store): DetailsPane {
       tab = next
       return true
     },
-    move: () => false,
+    move: (to) => {
+      if (fields.length === 0) {
+        return false
+      }
+      const last = fields.length - 1
+      const next = { previous: highlighted - 1, next: highlighted + 1, first: 0, last }[to]
+      highlighted = Math.max(0, Math.min(last, next))
+      reveal = true
+      return true
+    },
     focused: () => hasFocus,
+    field: () => fields[highlighted] ?? null,
   }
 }
