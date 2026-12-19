@@ -1,0 +1,80 @@
+/**
+ * The Kubernetes objects the app reads, typed by the fields it uses. Every field kubectl may leave
+ * out is optional: a native build checks a parsed document against its type, and the fields the
+ * types don't declare stay on the object for the views that show it whole.
+ */
+
+/** The Educates kinds the tree is made of. */
+export type Kind = "TrainingPortal" | "WorkshopEnvironment" | "WorkshopSession"
+
+export interface OwnerReference {
+  kind?: string
+  name?: string
+}
+
+export interface KubeObject {
+  apiVersion?: string
+  kind?: string
+  metadata?: {
+    name?: string
+    resourceVersion?: string
+    labels?: Record<string, string>
+    ownerReferences?: OwnerReference[]
+  }
+  spec?: {
+    workshop?: { name?: string }
+  }
+  status?: {
+    educates?: {
+      phase?: string
+      message?: string
+      capacity?: number
+    }
+  }
+}
+
+/** One event of `kubectl get --watch --output-watch-events -o json`. */
+export interface WatchEvent {
+  type: "ADDED" | "MODIFIED" | "DELETED"
+  object: KubeObject
+}
+
+/** A watch event's type and object, before the object is checked. */
+interface RawWatchEvent {
+  type?: string
+  object?: unknown
+}
+
+/** The objects of a `kubectl get -o json` list, or null when the document isn't one. */
+export function parseList(document: string): KubeObject[] | null {
+  try {
+    const list = JSON.parse(document) as { items?: KubeObject[] }
+    return list.items ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A watch event that adds, changes or deletes an object, or null for any other document: a
+ * bookmark, an error, or text that isn't an event.
+ */
+export function parseWatchEvent(document: string): WatchEvent | null {
+  try {
+    const raw = JSON.parse(document) as RawWatchEvent
+    const type = raw.type
+    if (type !== "ADDED" && type !== "MODIFIED" && type !== "DELETED") {
+      return null
+    }
+    // An error event's object is a Status, whose `status` is a string: check the object only now.
+    const object = raw.object as KubeObject
+    return { type, object }
+  } catch {
+    return null
+  }
+}
+
+/** An object's name, or "" when it has none. */
+export function nameOf(object: KubeObject) {
+  return object.metadata?.name ?? ""
+}
