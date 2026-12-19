@@ -219,6 +219,21 @@ describe("the stream's filter", () => {
     assert.deepEqual(stream(app), [SESSION[6], SESSION[7]])
   })
 
+  test("left open without the focus, doesn't take it back when a hidden stream shows again", async () => {
+    const { app } = await open()
+    app.press("/")
+    app.type("deleted")
+    app.press("tab")
+    const focused = app.focused()
+    assert.notEqual(focused, "stream-filter/field")
+    app.press("a")
+    assert.equal(app.find("Activity"), null)
+    app.press("a")
+    assert.equal(app.focused(), focused)
+    assert.equal(title(app), 'Activity · filter "deleted"')
+    assert.deepEqual(stream(app).slice(0, 2), [SESSION[6], SESSION[7]])
+  })
+
   test("takes every key typed into it as text, none of them reaching the app's keys", async () => {
     const { app, runner, quits } = await open()
     const started = runner.started.length

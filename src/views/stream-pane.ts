@@ -97,6 +97,13 @@ export function createStreamPane(store: Store): StreamPane {
   let editing = false
   /** Whether the input takes the focus back in the next frame. */
   let refocus = false
+  /**
+   * Whether the input takes the focus as its layer opens: when `/` opens it, but not when a hidden
+   * stream shows it again after it had lost the focus.
+   */
+  let focusOnOpen = false
+  /** Whether the input had the focus when it was drawn last. */
+  let inputHadFocus = false
   /** Whether the stream follows the selected node. */
   let followOn = false
   /** The node the stream follows, as drawn last. */
@@ -119,7 +126,9 @@ export function createStreamPane(store: Store): StreamPane {
       },
     },
     modal: () => false,
-    initialFocus: () => FILTER,
+    initialFocus: () => (focusOnOpen ? FILTER : undefined),
+    // A layer a hidden stream takes away while the input lacks the focus leaves the focus where it is.
+    restoreFocus: () => inputHadFocus,
   })
 
   /** Puts the row `next` first in view, following the newest entry again when it is the last row. */
@@ -182,6 +191,10 @@ export function createStreamPane(store: Store): StreamPane {
         inputFocus = root.focusWithin
       },
     )
+    if (inputHadFocus && !inputFocus) {
+      focusOnOpen = false
+    }
+    inputHadFocus = inputFocus
     if (refocus) {
       refocus = false
       frame.focus(FILTER)
@@ -261,6 +274,7 @@ export function createStreamPane(store: Store): StreamPane {
       followOn = !followOn
     },
     openFilter: () => {
+      focusOnOpen = true
       if (editing) {
         refocus = true
       }
