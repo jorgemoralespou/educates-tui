@@ -11,6 +11,9 @@ export type Kind =
   | "WorkshopSession"
   | "WorkshopAllocation"
   | "EducatesClusterConfig"
+  | "SecretsManager"
+  | "SessionManager"
+  | "LookupService"
 
 export interface OwnerReference {
   kind?: string

@@ -11,6 +11,9 @@ export const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "WorkshopAllocation", resource: "workshopallocations.training.educates.dev" },
   // A context has an Educates 4 install when this resource type exists.
   { kind: "EducatesClusterConfig", resource: "educatesclusterconfigs.config.educates.dev" },
+  { kind: "SecretsManager", resource: "secretsmanagers.platform.educates.dev" },
+  { kind: "SessionManager", resource: "sessionmanagers.platform.educates.dev" },
+  { kind: "LookupService", resource: "lookupservices.platform.educates.dev" },
 ]
 
 /** The wait before the first retry of a failed watch, doubled for each failure after it. */

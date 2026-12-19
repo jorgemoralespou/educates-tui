@@ -11,6 +11,9 @@ const RESOURCES = [
   "workshopsessions.training.educates.dev",
   "workshopallocations.training.educates.dev",
   "educatesclusterconfigs.config.educates.dev",
+  "secretsmanagers.platform.educates.dev",
+  "sessionmanagers.platform.educates.dev",
+  "lookupservices.platform.educates.dev",
 ]
 
 describe("the sources", () => {
