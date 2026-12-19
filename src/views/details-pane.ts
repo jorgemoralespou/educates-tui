@@ -19,8 +19,11 @@ import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
 import { yamlOf, yamlOfAll, yamlRows } from "./yaml.ts"
 
+/** A tab of the details pane, by name. */
+export type TabName = "status" | "events" | "pods" | "yaml"
+
 /** The details pane's tabs. */
-const TABS = [
+const TABS: readonly { value: TabName; label: string }[] = [
   { value: "status", label: "Status" },
   { value: "events", label: "Events" },
   { value: "pods", label: "Pods" },
@@ -83,7 +86,7 @@ export interface DetailsPane {
   /** Draws the pane in `rect`, its border included, for the node `selected` names. */
   draw(frame: Frame, rect: Rect, selected: string): void
   /** Opens the tab `tab` names; false when the pane has no such tab. */
-  open(tab: string): boolean
+  open(tab: TabName): boolean
   /** Moves the highlighted field; false when it can't move that way. */
   move(to: FieldMove): boolean
   /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
@@ -94,7 +97,7 @@ export interface DetailsPane {
    */
   moveEvent(key: Key, direction: VerticalArrow): boolean
   /** The tab drawn last. */
-  tab(): string
+  tab(): TabName
   /** Whether the details pane has the focus: its Status, its Events or its YAML. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
@@ -281,10 +284,10 @@ function layOut(fields: readonly StatusField[], columns: number) {
 
 export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   const events = createEventsTab(store)
-  let tab = "status"
+  let tab: TabName = "status"
   /** The tabs the node drawn last has, and the one it showed. */
   let tabs = tabsOf(null)
-  let shownTab = "status"
+  let shownTab: TabName = "status"
   let offset = 0
   /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
@@ -437,7 +440,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
         items: tabs,
         value: shownTab,
         onValueChange: (value) => {
-          tab = value
+          tab = TABS.find((candidate) => candidate.value === value)?.value ?? tab
         },
         // `1` to `4` and a click open a tab: Tab moves between the panes, not the tabs.
         focusable: false,

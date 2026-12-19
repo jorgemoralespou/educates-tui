@@ -24,7 +24,7 @@ import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { type ArrowDirection, asArrow, type VerticalArrow } from "./arrows.ts"
-import { createDetailsPane, type FieldMove } from "./details-pane.ts"
+import { createDetailsPane, type FieldMove, type TabName } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree } from "./portal-tree.ts"
 import { createStreamPane } from "./stream-pane.ts"
@@ -100,6 +100,14 @@ const FIELD_MOVES = new Map<string, FieldMove>([
   ["next-field", "next"],
   ["first-field", "first"],
   ["last-field", "last"],
+])
+
+/** The details pane's tabs, by the action of the keys that open them. */
+const TAB_KEYS = new Map<string, TabName>([
+  ["status", "status"],
+  ["events", "events"],
+  ["pods", "pods"],
+  ["yaml", "yaml"],
 ])
 
 /** The rows the YAML scrolls, by the action of the keys that stand for them. */
@@ -392,8 +400,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (streamScroll) {
       return views.stream.scroll(streamScroll)
     }
-    if (action === "status" || action === "events" || action === "pods" || action === "yaml") {
-      return views.details.open(action)
+    const tab = action === null ? undefined : TAB_KEYS.get(action)
+    if (tab) {
+      return views.details.open(tab)
     }
     if (action === "open") {
       open()
