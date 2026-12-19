@@ -1,12 +1,12 @@
 import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
-import type { Details, SessionCount, Store } from "../store/store.ts"
+import type { Details, Health, InstallerCondition, InstallerStatus, SessionCount, Store } from "../store/store.ts"
 import { age } from "./age.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
 import { STRIP } from "./strip.ts"
-import { yamlOf, yamlRows } from "./yaml.ts"
+import { yamlOf, yamlOfAll, yamlRows } from "./yaml.ts"
 
 /** The details pane's tabs. Events come later. */
 const TABS = [
@@ -19,6 +19,9 @@ const TABS = [
 function tabsOf(details: Details | null) {
   return details ? TABS : TABS.filter((candidate) => candidate.value === "status")
 }
+
+/** The strip's tabs: it has no pods of its own. */
+const STRIP_TABS = TABS.filter((candidate) => candidate.value !== "pods")
 
 /**
  * The id of the scroll area the Status and the YAML draw their body in: one id for both, so the
@@ -34,15 +37,22 @@ export interface Field {
   label: string
   /** One or more lines. */
   value: string
-  /** The value's style, when it isn't the pane's own. */
+  /** The style of the value's first line, when it isn't the pane's own. */
   style?: StyleInput
+  /** Whether it starts a section: its label is a heading, after an empty row. */
+  heading?: boolean
 }
 
-/** One row of the Status as drawn: a field's label on its first row, and a line of its value. */
+/**
+ * One row of the Status as drawn: a field's label on its first row, and a line of its value. An
+ * empty row before a heading belongs to no field, which its index of -1 says.
+ */
 interface Row {
   field: number
   label: string
   line: string
+  /** Whether the line is, or wraps, the value's first line. */
+  first: boolean
 }
 
 /** Where a key moves the highlighted field. */
@@ -81,6 +91,55 @@ function shown(value: string | number | undefined) {
 
 function phaseField(theme: Theme, details: { phase: string | undefined; group: PhaseGroup }): Field {
   return { label: "Phase", value: shown(details.phase), style: phaseStyle(theme, details.group) }
+}
+
+/** A condition's field: its status and reason, its message, and when its status last changed. */
+function conditionField(theme: Theme, condition: InstallerCondition): Field {
+  const lines = [[condition.status ?? NONE, condition.reason].filter((part) => part !== undefined).join(" · ")]
+  if (condition.message !== undefined && condition.message !== "") {
+    lines.push(condition.message)
+  }
+  if (condition.lastTransitionTime !== undefined) {
+    lines.push(`since ${condition.lastTransitionTime}`)
+  }
+  return { label: condition.type, value: lines.join("\n"), style: phaseStyle(theme, condition.group) }
+}
+
+/**
+ * An installer resource's section: its kind as the heading, with its phase, then `own` fields,
+ * its conditions and the fields `after`; only the heading, with "–", when the cluster holds none.
+ */
+function installerFields(theme: Theme, resource: InstallerStatus, own: Field[], after: Field[] = []): Field[] {
+  const heading: Field = {
+    label: resource.kind,
+    value: shown(resource.phase),
+    style: phaseStyle(theme, resource.group),
+    heading: true,
+  }
+  if (!resource.object) {
+    return [heading]
+  }
+  return [heading, ...own, ...resource.conditions.map((condition) => conditionField(theme, condition)), ...after]
+}
+
+/** The strip's Status fields: a section for each installer resource. */
+function healthFields(theme: Theme, health: Health): Field[] {
+  const [config, ...components] = health.resources
+  const charts = health.charts.map(({ chart, version }) => `${chart} ${version}`).join("\n")
+  const fields = config
+    ? installerFields(
+        theme,
+        config,
+        [{ label: "Mode", value: shown(health.mode) }],
+        [{ label: "Bundled charts", value: shown(charts) }],
+      )
+    : []
+  for (const component of components) {
+    fields.push(
+      ...installerFields(theme, component, [{ label: "Installed version", value: shown(component.installedVersion) }]),
+    )
+  }
+  return fields
 }
 
 /** The Status fields of a node, by its kind. */
@@ -139,11 +198,17 @@ function layOut(fields: readonly Field[], columns: number) {
   const width = Math.max(1, columns - labels)
   const rows: Row[] = []
   fields.forEach((field, at) => {
-    const lines = field.value.split("\n").flatMap((line) => {
+    if (field.heading && rows.length > 0) {
+      rows.push({ field: -1, label: "", line: "", first: false })
+    }
+    const lines = field.value.split("\n").flatMap((line, index) => {
       const wrapped = wrap(line, width)
-      return wrapped.length > 0 ? wrapped : [""]
+      return (wrapped.length > 0 ? wrapped : [""]).map((text): { text: string; first: boolean } => ({
+        text,
+        first: index === 0,
+      }))
     })
-    lines.forEach((line, row) => rows.push({ field: at, label: row === 0 ? field.label : "", line }))
+    lines.forEach(({ text, first }, row) => rows.push({ field: at, label: row === 0 ? field.label : "", line: text, first }))
   })
   return { rows, labels }
 }
@@ -184,9 +249,10 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     }
   }
 
-  function drawStatus(frame: Frame, area: Rect, details: Details | null) {
+  /** Draws the Status of `shownFields`, or a hint when the node has none. */
+  function drawStatus(frame: Frame, area: Rect, shownFields: Field[] | null) {
     const muted = frame.theme.muted
-    fields = details ? statusFields(frame.theme, details) : []
+    fields = shownFields ?? []
     highlighted = Math.max(0, Math.min(highlighted, fields.length - 1))
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
     const { rows, labels } = layOut(fields, area.columns - 1)
@@ -200,7 +266,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       {
         id: BODY,
         label: "Status",
-        total: details ? rows.length : 1,
+        total: shownFields ? rows.length : 1,
         offset,
         onOffsetChange: (next, change) => {
           // The keys move the highlighted field, which the view follows: declined here, the keys
@@ -217,7 +283,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
           // Read while drawing, so the help line drawn after the pane shows this frame's focus.
           hasFocus = viewport.focused
           const { x, y } = viewport.rect
-          if (!details) {
+          if (!shownFields) {
             text(frame, x, y, hint, muted, viewport.rect)
             return
           }
@@ -234,17 +300,17 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
               text(frame, x, y + at, line.padEnd(columns), frame.theme.highlight, viewport.rect)
               continue
             }
-            text(frame, x, y + at, row.label, muted, viewport.rect)
-            const style = field.value === NONE ? muted : field.style
+            text(frame, x, y + at, row.label, field.heading ? frame.theme.heading : muted, viewport.rect)
+            const style = field.value === NONE ? muted : row.first ? field.style : undefined
             text(frame, x + labels, y + at, row.line, style, viewport.rect)
           }
         }),
     )
   }
 
-  function drawYaml(frame: Frame, area: Rect, object: KubeObject) {
+  function drawYaml(frame: Frame, area: Rect, yaml: string) {
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
-    const rows = yamlRows(yamlOf(object), area.columns - 1)
+    const rows = yamlRows(yaml, area.columns - 1)
     yamlLimit = Math.max(0, rows.length - area.rows)
     ScrollArea.Root(
       frame,
@@ -269,6 +335,15 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     )
   }
 
+  /** The YAML of the node `selected` names, or null when it has no object: the strip's is its resources'. */
+  function yamlFor(selected: string, health: Health | null) {
+    if (health) {
+      return yamlOfAll(health.resources.flatMap((resource) => (resource.object ? [resource.object] : [])))
+    }
+    const object = store.object(selected)
+    return object ? yamlOf(object) : null
+  }
+
   function draw(frame: Frame, rect: Rect, selected: string) {
     if (selected !== shownNode) {
       shownNode = selected
@@ -276,11 +351,13 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       offset = 0
       yamlOffset = 0
     }
-    const details = store.details(selected)
-    tabs = tabsOf(details)
+    const strip = selected === STRIP
+    const details = strip ? null : store.details(selected)
+    const health = strip ? store.health() : null
+    tabs = strip ? STRIP_TABS : tabsOf(details)
     // A node without the open tab shows its first, and the open tab comes back with a node that has it.
     shown = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
-    const title = selected === STRIP ? STRIP : details ? `${details.kind} ${details.name}` : "Details"
+    const title = strip ? STRIP : details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
     Tabs.Root(
@@ -299,18 +376,20 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
     const body = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
-    const object = store.object(selected)
     if (shown === "pods") {
       // The Status isn't drawn, so it has no focus to give the keys.
       hasFocus = false
       pods.draw(frame, body, store.podScopes(selected))
+      return
+    }
+    pods.stop()
+    const yaml = shown === "yaml" ? yamlFor(selected, health) : null
+    if (yaml !== null) {
+      drawYaml(frame, body, yaml)
+    } else if (health) {
+      drawStatus(frame, body, healthFields(frame.theme, health))
     } else {
-      pods.stop()
-      if (shown === "yaml" && object) {
-        drawYaml(frame, body, object)
-      } else {
-        drawStatus(frame, body, details)
-      }
+      drawStatus(frame, body, details ? statusFields(frame.theme, details) : null)
     }
   }
 

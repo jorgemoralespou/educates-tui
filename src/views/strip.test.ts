@@ -1,8 +1,17 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { afterEach, describe, mock, test } from "node:test"
+import { loadAll } from "js-yaml"
 import { createTestApp } from "tui"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
-import { flush, notInstalled, playScenario, recordedFailure, type Scenario } from "../runner/scenario.ts"
+import {
+  flush,
+  notInstalled,
+  playScenario,
+  recordedFailure,
+  type Scenario,
+  type WatchDocument,
+} from "../runner/scenario.ts"
 import { RESOURCES, startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -249,5 +258,213 @@ describe("the strip", () => {
     )
     assert.deepEqual(explorer(app).slice(0, 2), ["▾ Portals", "▾ solo-io  11 environments"])
     assert.ok(app.find("Details"), "the details pane comes with the install")
+  })
+})
+
+/** The details pane's rows inside its border, without the scroll bar's thumb, with each run of spaces made one. */
+function pane(app: TestApp) {
+  const x = (app.screen()[1] ?? "").indexOf("╭", 1)
+  return app
+    .screen()
+    .slice(2)
+    .map((line) =>
+      line
+        .slice(x + 1)
+        .replace(/│\s*$/, "")
+        .replace(/┃\s*$/, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+}
+
+/** The rows of `rows` from the one that is `first` on, `count` of them. */
+function rowsFrom(rows: readonly string[], first: string, count: number) {
+  const at = rows.indexOf(first)
+  assert.ok(at >= 0, `the pane has the row "${first}"`)
+  return rows.slice(at, at + count)
+}
+
+/** The cell where `word` starts on the details pane's first row that reads `row`, as `pane` gives it. */
+function cellIn(app: TestApp, row: string, word: string) {
+  const at = pane(app).indexOf(row)
+  assert.ok(at >= 0, `the pane has the row "${row}"`)
+  const x = (app.screen()[1] ?? "").indexOf("╭", 1)
+  const line = app.screen()[at + 2] ?? ""
+  return app.cell(line.indexOf(word, x + 1), at + 2)
+}
+
+/**
+ * The rows the open tab shows below the tab row, with their indentation, inside the pane's
+ * border and padding and short of the scroll bar's column.
+ */
+function tabRows(app: TestApp) {
+  const left = (app.screen()[1] ?? "").indexOf("╭", 1)
+  const screen = app.screen()
+  const bottom = screen.findIndex((line, y) => y > 1 && line[left] === "╰")
+  // The right border, the padding and the scroll bar's column.
+  const right = (screen[1] ?? "").length - 3
+  return screen.slice(4, bottom).map((line) => line.slice(left + 2, right).trimEnd())
+}
+
+type RecordedObject = WatchDocument["object"]
+
+/** The objects of a scenario's recorded list of `resource`, before the watches started. */
+function listed(scenario: string, resource: string): RecordedObject[] {
+  const file = new URL(`../../test/fixtures/${scenario}/list-before.${resource}.out`, import.meta.url)
+  return (JSON.parse(readFileSync(file, "utf8")) as { items: RecordedObject[] }).items
+}
+
+/** A recorded object as the YAML tab shows it: without its managed fields. */
+function withoutManagedFields(object: RecordedObject) {
+  const { managedFields: _managedFields, ...metadata } = object.metadata
+  return { ...object, metadata }
+}
+
+/** A list with nothing in it, as kubectl prints one. */
+const EMPTY = '{"apiVersion": "v1", "items": [], "kind": "List"}\n'
+
+/** Plays the flip's recording over the healthy one: the flip has only the installer resources. */
+function withFlip(played: { flip?: Scenario }) {
+  return (runner: FakeRunner) => {
+    played.flip = playScenario(runner, "installer-condition-flip")
+  }
+}
+
+describe("the strip's details", () => {
+  afterEach(() => mock.timers.reset())
+
+  /** Opens `name` on a screen wide and tall enough for the whole Status unwrapped, with the strip selected. */
+  async function selected(name: string, script?: (runner: FakeRunner, scenario: Scenario) => void) {
+    const opened = await open(name, script, 240)
+    opened.app.resize(240, 160)
+    opened.app.press("shift+tab")
+    assert.equal(detailsTitle(opened.app), "Health")
+    return opened
+  }
+
+  test("show each installer resource's phase, conditions and installed version, and the bundled charts", async () => {
+    const { app } = await selected("healthy-install")
+    const rows = pane(app).filter((row) => row !== "")
+    assert.equal(rows[0], "Status YAML")
+    assert.deepEqual(rowsFrom(rows, "EducatesClusterConfig Ready", 5), [
+      "EducatesClusterConfig Ready",
+      "Mode Managed",
+      "PackageImageMountAvailable True · ClusterSupportsImageVolumes",
+      "API server 1.36; all 1 nodes meet kubelet 1.35 and containerd 2.1 or CRI-O 1.31",
+      "since 2026-12-14T16:24:44Z",
+    ])
+    assert.deepEqual(rowsFrom(rows, "CertificatesReady True · CertificateIssued", 3), [
+      "CertificatesReady True · CertificateIssued",
+      "wildcard Certificate is Ready",
+      "since 2026-12-14T16:25:03Z",
+    ])
+    assert.deepEqual(rowsFrom(rows, "Bundled charts cert-manager v1.21.3", 3), [
+      "Bundled charts cert-manager v1.21.3",
+      "contour 0.9.0",
+      "kyverno 3.9.2",
+    ])
+    assert.deepEqual(rowsFrom(rows, "LookupService Ready", 11), [
+      "LookupService Ready",
+      "Installed version 4.0.0-alpha.16",
+      "ClusterConfigAvailable True · ClusterConfigReady",
+      "EducatesClusterConfig 'cluster' is Ready",
+      "since 2026-12-14T16:25:50Z",
+      "Deployed True · ChartInstalled",
+      "lookup-service chart 4.0.0-alpha.16 installed in namespace educates",
+      "since 2026-12-14T16:25:51Z",
+      "Ready True · LookupServiceReady",
+      "lookup-service is installed and rolled out",
+      "since 2026-12-16T09:48:18Z",
+    ])
+    const headings = rows.filter((row) => /^(EducatesClusterConfig|SecretsManager|SessionManager|LookupService) \S+$/.test(row))
+    assert.deepEqual(headings, [
+      "EducatesClusterConfig Ready",
+      "SecretsManager Ready",
+      "SessionManager Ready",
+      "LookupService Ready",
+    ])
+    const all = pane(app)
+    assert.equal(all[all.indexOf("SecretsManager Ready") - 1], "", "an empty row comes before each section but the first")
+    assert.equal(all[all.indexOf("EducatesClusterConfig Ready") - 2], "Status YAML", "the first starts the Status")
+    assert.ok(rows.includes("SessionManager Ready") && rows.includes("Installed version 4.0.0-alpha.16"))
+    assert.ok(rows.includes("RemoteAccessDeployed True · Installed"), "SessionManager's conditions are there too")
+
+    assert.equal(cellIn(app, "LookupService Ready", "LookupService").bold, true, "a resource's kind is a heading")
+    assert.equal(cellIn(app, "LookupService Ready", "Ready").fg, GREEN, "its phase is drawn as ready")
+    assert.equal(cellIn(app, "Mode Managed", "Mode").dim, true, "a field's label is muted")
+    assert.equal(cellIn(app, "Ready True · LookupServiceReady", "True").fg, GREEN, "a condition's status as ready")
+    const message = cellIn(app, "lookup-service is installed and rolled out", "lookup-service")
+    assert.notEqual(message.fg, GREEN, "its message in the pane's own colour")
+    assert.equal(message.bold, false)
+  })
+
+  test("follow a condition as it flips, with no key pressed", async () => {
+    const played: { flip?: Scenario } = {}
+    const { app } = await selected("healthy-install", withFlip(played))
+    const { flip } = played
+    assert.ok(flip)
+    const flips = flip.documents.filter((document) => document.watch === "watch.lookupservices")
+
+    flip.releaseThrough((document) => document === flips[1])
+    const rows = pane(app).filter((row) => row !== "")
+    assert.deepEqual(rowsFrom(rows, "LookupService Installing", 11).slice(8), [
+      "Ready False · WaitingForDeployment",
+      "lookup-service Deployment has not rolled out yet",
+      "since 2026-12-19T16:41:41Z",
+    ])
+    assert.equal(cellIn(app, "LookupService Installing", "Installing").fg, RED)
+    assert.equal(cellIn(app, "Ready False · WaitingForDeployment", "False").fg, RED)
+
+    flip.releaseThrough((document) => document === flips[2])
+    assert.ok(pane(app).includes("LookupService Ready"))
+    assert.ok(pane(app).includes("since 2026-12-19T16:41:47Z"))
+  })
+
+  test("show a resource the cluster doesn't hold as its heading with a dash", async () => {
+    const { app } = await selected("healthy-install", (runner, scenario) =>
+      runner.on(scenario.line(["get", "lookupservices.platform.educates.dev", "-o", "json"])).returns(EMPTY),
+    )
+    const all = pane(app)
+    const at = all.indexOf("LookupService –")
+    assert.ok(at > 0, "the pane has the row LookupService –")
+    assert.equal(all[at + 1], "", "and nothing else of it")
+    assert.equal(cellIn(app, "LookupService –", "–").dim, true)
+    assert.ok(all.includes("SessionManager Ready"))
+  })
+
+  test("have only Status and YAML tabs, the YAML holding the four resources without their managed fields", async () => {
+    const played: { flip?: Scenario } = {}
+    const { app } = await selected("healthy-install", withFlip(played))
+    const { flip } = played
+    assert.ok(flip)
+    app.resize(240, 600)
+    app.press("4")
+    const tab = app.find("YAML")
+    assert.ok(tab)
+    assert.ok(app.cell(tab.x, tab.y).underline, "the YAML tab is drawn as the open one")
+    const resources = [
+      "educatesclusterconfigs",
+      "secretsmanagers",
+      "sessionmanagers",
+      "lookupservices",
+    ]
+    const shown = () => loadAll(tabRows(app).join("\n")) as RecordedObject[]
+    assert.deepEqual(
+      shown(),
+      resources.flatMap((resource) => listed("installer-condition-flip", resource)),
+    )
+    assert.equal(tabRows(app).filter((row) => row === "---").length, 3)
+
+    // A watch event carries the managed fields, which the YAML leaves out.
+    const installing = flip.documents.filter((document) => document.watch === "watch.lookupservices")[1]
+    assert.ok(installing?.value.object.metadata.managedFields)
+    flip.releaseThrough((document) => document === installing)
+    assert.deepEqual(shown()[3], withoutManagedFields(installing.value.object))
+
+    app.press("3")
+    assert.ok(app.cell(tab.x, tab.y).underline, "3 opens no Pods tab")
+    assert.equal(pane(app)[0], "Status YAML")
+    app.press("1")
+    assert.ok(pane(app).includes("LookupService Installing"))
   })
 })

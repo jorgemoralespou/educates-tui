@@ -17,6 +17,11 @@ export function yamlOf(object: KubeObject): string {
   return dump(shown, { lineWidth: -1, noRefs: true, seqNoIndent: true, quoteStyle: "double" })
 }
 
+/** Objects as YAML documents, each as `yamlOf` gives it, with `---` between them. */
+export function yamlOfAll(objects: readonly KubeObject[]): string {
+  return objects.map(yamlOf).join("---\n")
+}
+
 function isObject(value: unknown): value is object {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }
