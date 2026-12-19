@@ -24,12 +24,19 @@ interface Row {
   line: string
 }
 
+/** Where a key moves the highlighted field. */
+export type FieldMove = "previous" | "next" | "first" | "last"
+
 /** The details of the node selected in the tree, in tabs, with the view state they keep. */
 export interface DetailsPane {
   /** Draws the pane in `rect`, its border included, for the node `selected` names. */
   draw(frame: Frame, rect: Rect, selected: string): void
   /** Opens the tab `tab` names; false when the pane has no such tab. */
   open(tab: string): boolean
+  /** Moves the highlighted field; false when it can't move that way. */
+  move(to: FieldMove): boolean
+  /** Whether the details pane has the focus. */
+  focused(): boolean
 }
 
 /** A count of sessions by phase on one line, or "none". */
@@ -134,6 +141,7 @@ function layOut(fields: readonly Field[], columns: number) {
 export function createDetailsPane(store: Store): DetailsPane {
   let tab = "status"
   let offset = 0
+  let hasFocus = false
 
   function drawStatus(frame: Frame, area: Rect, details: Details | null) {
     const muted = frame.theme.muted
@@ -154,6 +162,8 @@ export function createDetailsPane(store: Store): DetailsPane {
       },
       (root) =>
         ScrollArea.Viewport(root, area, (viewport) => {
+          // Read while drawing, so the help line drawn after the pane shows this frame's focus.
+          hasFocus = viewport.focused
           const { x, y } = viewport.rect
           if (!details) {
             text(frame, x, y, hint, muted, viewport.rect)
@@ -206,5 +216,7 @@ export function createDetailsPane(store: Store): DetailsPane {
       tab = next
       return true
     },
+    move: () => false,
+    focused: () => hasFocus,
   }
 }

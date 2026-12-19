@@ -159,16 +159,13 @@ export function createPortalTree(store: Store): PortalTree {
         // Letters are the app's keys, not a search of the tree.
         typeahead: false,
         autoFocus: true,
-        onFocus: () => {
-          hasFocus = true
-        },
-        onBlur: () => {
-          hasFocus = false
-        },
       },
       (root) => {
         navigate = (key) => root.api.navigate(key)
         Tree.Content(root, rect, (content) => {
+          // tui calls `onFocus` only once the frame is drawn: what's drawn after the tree, the help
+          // line, would show the focus a frame late.
+          hasFocus = content.focused
           const all = content.api.rows()
           const offset = content.api.settle(content.rect.rows)
           for (let row = 0; row < content.rect.rows && offset + row < all.length; row++) {

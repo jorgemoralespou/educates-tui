@@ -183,4 +183,28 @@ describe("the details pane", () => {
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
     assert.equal(pane(app)[9], "Sessions none")
   })
+
+  test("Tab moves the focus between the tree and the details pane, and the help line names its keys", async () => {
+    const { app } = await open("healthy-install", { columns: 160, rows: 30 })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    const treeKeys = "k move up · j move down · l expand · h collapse"
+    const detailsKeys = "k previous field · j next field · home first field · end last field"
+    assert.ok(help().startsWith(treeKeys), help())
+    app.press("j")
+    assert.equal(title(app), "TrainingPortal solo-io")
+
+    app.press("tab")
+    assert.ok(help().startsWith(detailsKeys), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab"), help())
+    app.press("j")
+    assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
+
+    app.press("tab")
+    assert.ok(help().startsWith(treeKeys), help())
+    app.press("j")
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
+
+    app.press("shift+tab")
+    assert.ok(help().startsWith(detailsKeys), help())
+  })
 })

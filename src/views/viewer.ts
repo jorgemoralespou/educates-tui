@@ -16,7 +16,7 @@ import {
 } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
-import { createDetailsPane } from "./details-pane.ts"
+import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
 
 export interface ViewerOptions {
@@ -35,6 +35,8 @@ export interface ViewerOptions {
 const DIALOG = "dialog"
 /** The scope of the keys that work while the tree has the focus. */
 const TREE = "tree"
+/** The scope of the keys that work while the details pane has the focus. */
+const DETAILS = "details"
 
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
@@ -44,21 +46,48 @@ const MOVES = new Map<string, Direction>([
   ["collapse", "left"],
 ])
 
+/** The moves of the details pane's highlighted field, by the action of the keys that stand for them. */
+const FIELD_MOVES = new Map<string, FieldMove>([
+  ["previous-field", "previous"],
+  ["next-field", "next"],
+  ["first-field", "first"],
+  ["last-field", "last"],
+])
+
 const keymap = createKeymap([
   { keys: "?", action: "help", description: "help" },
-  { keys: "1", action: "status", description: "Status tab" },
   { keys: ["q", "ctrl+c"], action: "quit", description: "quit" },
+  // tui moves the focus on Tab itself: this binding is there for the help.
+  { keys: "tab", action: "next-pane", description: "next pane" },
+  { keys: "1", action: "status", description: "Status tab" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
   { keys: ["right", "l"], action: "expand", description: "expand", scope: TREE },
   { keys: ["left", "h"], action: "collapse", description: "collapse", scope: TREE },
+  { keys: ["up", "k"], action: "previous-field", description: "previous field", scope: DETAILS },
+  { keys: ["down", "j"], action: "next-field", description: "next field", scope: DETAILS },
+  { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
+  { keys: "end", action: "last-field", description: "last field", scope: DETAILS },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
-/** The help line names each action by its first key; the full help lists them all. */
+/**
+ * The help line names the focused pane's keys, then the keys that work everywhere, each action
+ * by its shortest key, so `k` rather than `up`; the full help lists them all.
+ */
 function helpLine(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
-  return entries.map((entry) => ({ ...entry, keys: entry.keys.slice(0, 1) }))
+  const ordered = [
+    ...entries.filter((entry) => entry.scope !== undefined),
+    ...entries.filter((entry) => entry.scope === undefined),
+  ]
+  return ordered.map((entry) => ({
+    ...entry,
+    keys: entry.keys.reduce<string[]>((shortest, key) => {
+      const [kept] = shortest
+      return kept === undefined || widthOf(key) < widthOf(kept) ? [key] : shortest
+    }, []),
+  }))
 }
 
 /** The full help's rows: every key of an action, then what it does. */
@@ -87,6 +116,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (move) {
       return tree.move(key, move)
     }
+    const fieldMove = action === null ? undefined : FIELD_MOVES.get(action)
+    if (fieldMove) {
+      return details.move(fieldMove)
+    }
     if (action === "status") {
       return details.open("status")
     }
@@ -101,8 +134,16 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return true
   }
 
+  /** The scope of the focused pane's keys, if a pane has the focus. */
+  function focusedScope() {
+    if (tree.focused()) {
+      return TREE
+    }
+    return details.focused() ? DETAILS : undefined
+  }
+
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE]))
+    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -143,13 +184,13 @@ export function createViewer(options: ViewerOptions): AppOptions {
     tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
     details.draw(frame, detailsPane, tree.selected())
     drawBox(frame.cells, stream, { title: "Activity", style: muted })
-    drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help()))
+    drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help(focusedScope())))
     drawFullHelp(frame)
   }
 
   return {
     view,
-    keys: (key) => act(keymap.handle(key, tree.focused() ? TREE : undefined), key),
+    keys: (key) => act(keymap.handle(key, focusedScope()), key),
     // The terminal's own palette, through the default theme.
     theme: defaultTheme,
     // Clicks and the wheel, without a redraw for every move of the pointer.

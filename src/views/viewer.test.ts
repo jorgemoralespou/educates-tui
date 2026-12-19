@@ -49,7 +49,10 @@ describe("the viewer", () => {
     const stream = app.find("Activity")
     assert.equal(explorer?.y, 1)
     assert.ok(stream && stream.y > 1 && stream.y < 28, `the stream pane starts at row ${stream?.y}`)
-    assert.equal(app.screen()[29]?.trim(), "? help · 1 Status tab · q quit")
+    assert.equal(
+      app.screen()[29]?.trim(),
+      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab",
+    )
   })
 
   test("follows a terminal resize", async () => {
@@ -59,7 +62,7 @@ describe("the viewer", () => {
     assert.equal(screen.length, 16)
     assert.match(screen[0] ?? "", /\bkind-educates\b/)
     assert.equal(app.find("Explorer")?.y, 1)
-    assert.equal(screen[15]?.trim(), "? help · 1 Status tab · q quit")
+    assert.match(screen[15] ?? "", /^ k move up · j move down · .*…$/)
     assert.ok(screen.every((line) => line.length <= 60))
   })
 
