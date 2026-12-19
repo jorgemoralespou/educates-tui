@@ -39,6 +39,8 @@ export interface FakeRunner extends ProcessRunner {
   readonly started: readonly string[]
   /** The command lines stopped while they ran, oldest first. */
   readonly stopped: readonly string[]
+  /** Every start and every stop of a running process, oldest first, as `start <line>` or `stop <line>`. */
+  readonly log: readonly string[]
   /** The text written to each command's stdin, oldest first. */
   readonly stdin: readonly { line: string; text: string }[]
 }
@@ -59,6 +61,7 @@ export function createFakeRunner(): FakeRunner {
   const scripts = new Map<string, Script>()
   const started: string[] = []
   const stopped: string[] = []
+  const log: string[] = []
   const stdin: { line: string; text: string }[] = []
   const running: FakeProcess[] = []
 
@@ -69,6 +72,7 @@ export function createFakeRunner(): FakeRunner {
       throw new Error(`the fake runner has no script for "${line}"`)
     }
     started.push(line)
+    log.push(`start ${line}`)
     if (options.stdin !== undefined) {
       stdin.push({ line, text: options.stdin })
     }
@@ -83,6 +87,7 @@ export function createFakeRunner(): FakeRunner {
         stop: () => {
           if (running.includes(fake)) {
             stopped.push(line)
+            log.push(`stop ${line}`)
             fake.end({ code: null, stderr: "", notFound: false })
           }
         },
@@ -154,6 +159,7 @@ export function createFakeRunner(): FakeRunner {
     }),
     started,
     stopped,
+    log,
     stdin,
   }
 }
