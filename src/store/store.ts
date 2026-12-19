@@ -48,11 +48,16 @@ export interface WorkshopNode {
 }
 
 /**
- * The explorer's tree: the Portals root's portals and the Workshops root's workshops, sorted by
- * name at every level.
+ * The explorer's tree: the Portals root's portals, the environments without a portal and the
+ * Workshops root's workshops, sorted by name at every level.
  */
 export interface Tree {
   portals: PortalNode[]
+  /**
+   * The environments that name no portal the store holds, with their sessions. Until the portals
+   * are listed, an environment that names a portal is taken to belong to it.
+   */
+  environmentsWithoutPortal: EnvironmentNode[]
   workshops: WorkshopNode[]
 }
 
@@ -375,7 +380,17 @@ export function createStore(): Store {
         title: workshop.spec?.title,
       }),
     )
-    return { portals: portals.sort(byName), workshops: workshops.sort(byName) }
+    const names = new Set(portals.map((portal) => portal.name))
+    // The store holds a kind once its first list is in.
+    const portalsListed = held.has("TrainingPortal")
+    const environmentsWithoutPortal = environments
+      .filter((environment) => {
+        const portal = portalOf(environment)
+        return portal === undefined || (portalsListed && !names.has(portal))
+      })
+      .map((environment) => environmentNode(environment, sessions))
+      .sort(byName)
+    return { portals: portals.sort(byName), environmentsWithoutPortal, workshops: workshops.sort(byName) }
   }
 
   function portalDetails(portal: KubeObject): PortalDetails {

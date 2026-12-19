@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
 import { flush, playScenario } from "../runner/scenario.ts"
@@ -13,6 +14,13 @@ async function watching(name: string) {
   startSources({ runner, context: scenario.context, store })
   await flush()
   return { runner, scenario, store }
+}
+
+/** The first recorded document of `watch` in the scenario `name`, to make others from. */
+function recordedFrom(name: string, watch: string) {
+  const document = playScenario(createFakeRunner(), name).documents.find((candidate) => candidate.watch === watch)
+  assert.ok(document, `${name} records a document of ${watch}`)
+  return document
 }
 
 describe("the store's changes", () => {
@@ -151,6 +159,90 @@ describe("the store's tree", () => {
     })
     assert.deepEqual(environmentsOf()[0], ["acme", ["acme-w01", "educates-tui-fixture-orphan"]])
     assert.equal(environmentsOf()[1]?.[1]?.length, 11)
+  })
+
+  test("groups the environments no portal holds, with their sessions, and has none in the group while there are none", async () => {
+    const { scenario, store } = await watching("throwaway-environments")
+    const withoutPortal = () =>
+      store.tree().environmentsWithoutPortal.map((node) => [node.id, node.phase, node.workshop, node.sessions.length])
+    assert.deepEqual(withoutPortal(), [])
+
+    scenario.releaseThrough((document) => document.value.object.metadata.name === "educates-tui-fixture-orphan")
+    assert.deepEqual(withoutPortal(), [["WorkshopEnvironment/educates-tui-fixture-orphan", undefined, "lab-a01-llm-consumption", 0]])
+
+    scenario.release()
+    assert.deepEqual(withoutPortal(), [
+      ["WorkshopEnvironment/educates-tui-fixture-failing", "Pending", "educates-tui-missing-workshop", 0],
+      ["WorkshopEnvironment/educates-tui-fixture-orphan", "Running", "lab-a01-llm-consumption", 0],
+    ])
+
+    // No recording has a session of an environment without a portal: this one is made from a portal's.
+    const { value } = recordedFrom("session-lifecycle", "watch.workshopsessions")
+    scenario.print("watch.workshopsessions", {
+      type: "ADDED",
+      object: {
+        ...value.object,
+        metadata: {
+          ...value.object.metadata,
+          name: "educates-tui-fixture-orphan-a1b2",
+          labels: { "training.educates.dev/environment.name": "educates-tui-fixture-orphan" },
+        },
+      },
+    })
+    assert.deepEqual(
+      store.tree().environmentsWithoutPortal[1]?.sessions.map((node) => node.id),
+      ["WorkshopSession/educates-tui-fixture-orphan-a1b2"],
+    )
+    assert.equal(store.tree().portals[0]?.environments.length, 11)
+  })
+
+  test("has none in the group once its environments are deleted", async () => {
+    const { scenario, store } = await watching("failing-environment")
+    const withoutPortal = () => store.tree().environmentsWithoutPortal.map((node) => node.name)
+    assert.deepEqual(withoutPortal(), ["educates-tui-fixture-failing", "educates-tui-fixture-orphan"])
+
+    scenario.releaseThrough((document) => document.value.type === "DELETED")
+    assert.deepEqual(withoutPortal(), ["educates-tui-fixture-failing"])
+    scenario.release()
+    assert.deepEqual(withoutPortal(), [])
+  })
+
+  test("groups an environment that names a portal the store doesn't hold, once the portals are listed", async () => {
+    const runner = createFakeRunner()
+    const scenario = playScenario(runner, "healthy-install")
+    const portals = runner.on(scenario.line(["get", "trainingportals.training.educates.dev", "-o", "json"])).cue()
+    const store = createStore()
+    startSources({ runner, context: scenario.context, store })
+    await flush()
+    const withoutPortal = () => store.tree().environmentsWithoutPortal.map((node) => node.name)
+    assert.deepEqual(withoutPortal(), [], "an environment's portal may not be listed yet")
+
+    portals.print(readFileSync(new URL("../../test/fixtures/healthy-install/list-before.trainingportals.out", import.meta.url), "utf8"))
+    portals.end()
+    await flush()
+    assert.deepEqual(withoutPortal(), [])
+
+    const { value } = recordedFrom("healthy-install", "watch.workshopenvironments")
+    scenario.print("watch.workshopenvironments", {
+      type: "ADDED",
+      object: {
+        ...value.object,
+        metadata: {
+          ...value.object.metadata,
+          name: "gone-w01",
+          resourceVersion: "1",
+          labels: { "training.educates.dev/portal.name": "gone" },
+          ownerReferences: [],
+        },
+      },
+    })
+    assert.deepEqual(withoutPortal(), ["gone-w01"])
+
+    // A portal's environments outlive it until the garbage collector deletes them.
+    const portal = recordedFrom("healthy-install", "watch.trainingportals").value
+    scenario.print("watch.trainingportals", { type: "DELETED", object: portal.object })
+    assert.equal(withoutPortal().length, 12)
+    assert.deepEqual(store.tree().portals, [])
   })
 
   test("sorts portals, environments and sessions by name, whatever order they come in", async () => {
