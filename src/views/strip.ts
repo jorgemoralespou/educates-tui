@@ -1,9 +1,9 @@
 import { definePrimitive, type Frame, type Rect, type StyleInput, type Theme, text, truncate, widthOf } from "tui"
-import type { Health, Store } from "../store/store.ts"
+import { HEALTH, type Health, type Store } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
 
-/** The strip's node id: no kind's, so no other node's id clashes with it. */
-export const STRIP = "Health"
+/** The strip's node id, which the stream's installer entries relate to. */
+export const STRIP = HEALTH
 
 /**
  * A part that takes the focus, from `Tab` or a click, and draws what its body draws. It has no

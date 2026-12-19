@@ -227,6 +227,27 @@ export interface WatchStatus {
   state: WatchState
 }
 
+/**
+ * One entry of the activity stream: a change to a watched resource, a change in a watch's state,
+ * or the app's own summary line.
+ */
+export interface StreamEntry {
+  /** Its place in the stream, one more than the entry before it: it names the entry while older ones are dropped. */
+  seq: number
+  /** When the store took it in, in milliseconds since the epoch. */
+  time: number
+  source: "change" | "watch" | "app"
+  /** The kind it is about: an Educates kind, or `Context` for the summary line. */
+  kind: string
+  /** The name of what it is about, or "" for a watch. */
+  name: string
+  text: string
+  /** The group it is drawn in, or none for an entry without a phase, drawn in the plain style. */
+  group: PhaseGroup | undefined
+  /** The ids of the nodes it relates to: its own and the nodes above it. */
+  nodes: readonly string[]
+}
+
 /** What the cluster holds, as the watches report it, and the selectors the views draw from. */
 export interface Store {
   /** Applies a kind's list: the first seeds the store. */
@@ -256,6 +277,8 @@ export interface Store {
   podScopes(id: string): PodScope[]
   /** The installer resources, as the health strip and its details show them. */
   health(): Health
+  /** The activity stream since launch, oldest first. */
+  stream(): readonly StreamEntry[]
   /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
    * a kind's first list, which seeds the store, nor for a watch's state. A document that changes
@@ -263,6 +286,9 @@ export interface Store {
    */
   listen(listener: (changes: readonly Change[]) => void): void
 }
+
+/** The health strip's node id: no kind's, so no other node's id clashes with it. */
+export const HEALTH = "Health"
 
 const PORTAL_LABEL = "training.educates.dev/portal.name"
 const ENVIRONMENT_LABEL = "training.educates.dev/environment.name"
@@ -365,16 +391,162 @@ function installerStatus(kind: InstallerKind, object: KubeObject | undefined): I
   }
 }
 
+/** The most entries the stream keeps: the oldest go first. */
+export const STREAM_LIMIT = 10_000
+
+/** One change to what the store holds, with the object before and after it. */
+interface Applied {
+  change: Change
+  before: KubeObject | undefined
+  after: KubeObject | undefined
+}
+
+/** What a missing phase shows. */
+const NONE = "–"
+
+/** The kind of an installer resource, or undefined for a kind that isn't one. */
+function installerKind(kind: Kind): InstallerKind | undefined {
+  switch (kind) {
+    case "EducatesClusterConfig":
+    case "SecretsManager":
+    case "SessionManager":
+    case "LookupService":
+      return kind
+    default:
+      return undefined
+  }
+}
+
+/**
+ * The group an object of `kind` is drawn in, as the tree and the strip draw it: an installer
+ * resource's `Ready` condition's, another kind's phase's, or none for a workshop, which has no
+ * phase.
+ */
+function groupOf(kind: Kind, object: KubeObject): PhaseGroup | undefined {
+  const installer = installerKind(kind)
+  if (installer !== undefined) {
+    return installerStatus(installer, object).group
+  }
+  return kind === "Workshop" ? undefined : phaseGroup(phaseOf(object))
+}
+
+/** An installer condition's change, as the stream says it: its statuses, then its reason and message. */
+function conditionText(type: string, was: string | undefined, now: Condition | undefined) {
+  const text = `condition ${type} ${was ?? NONE} → ${now?.status ?? NONE}`
+  const why = [now?.reason, now?.message].filter((part) => part !== undefined && part !== "")
+  return why.length > 0 ? `${text}: ${why.join(" · ")}` : text
+}
+
+/**
+ * What an installer resource's change says in the stream: its phase change, then each condition
+ * whose status changed, in its status's order, then those it no longer reports.
+ */
+function installerChanges(before: KubeObject, after: KubeObject): { text: string; group: PhaseGroup | undefined }[] {
+  const changes: { text: string; group: PhaseGroup | undefined }[] = []
+  const was = before.status?.phase
+  const now = after.status?.phase
+  if (was !== now) {
+    changes.push({ text: `phase ${was ?? NONE} → ${now ?? NONE}`, group: undefined })
+  }
+  const old = before.status?.conditions ?? []
+  const conditions = after.status?.conditions ?? []
+  for (const condition of conditions) {
+    const type = condition.type ?? ""
+    const previous = old.find((candidate) => (candidate.type ?? "") === type)
+    if (previous?.status !== condition.status) {
+      changes.push({ text: conditionText(type, previous?.status, condition), group: conditionGroup(condition.status) })
+    }
+  }
+  for (const condition of old) {
+    const type = condition.type ?? ""
+    if (!conditions.some((candidate) => (candidate.type ?? "") === type)) {
+      changes.push({ text: conditionText(type, condition.status, undefined), group: conditionGroup(undefined) })
+    }
+  }
+  return changes
+}
+
+/** Every kind the store holds: a record, so that the type checker finds a kind left out. */
+const HELD_KINDS: Record<Kind, true> = {
+  TrainingPortal: true,
+  WorkshopEnvironment: true,
+  WorkshopSession: true,
+  WorkshopAllocation: true,
+  Workshop: true,
+  EducatesClusterConfig: true,
+  SecretsManager: true,
+  SessionManager: true,
+  LookupService: true,
+}
+const KINDS = Object.keys(HELD_KINDS) as Kind[]
+
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`
+}
+
 /** The portal an environment belongs to: its owner TrainingPortal, or else its portal label. */
 function portalOf(environment: KubeObject) {
   const owner = environment.metadata?.ownerReferences?.find((reference) => reference.kind === "TrainingPortal")
   return owner?.name ?? environment.metadata?.labels?.[PORTAL_LABEL]
 }
 
-export function createStore(): Store {
+/** A store of what the context `context` holds, which its stream's summary line names. */
+export function createStore(context = ""): Store {
   const held = new Map<Kind, Map<string, KubeObject>>()
   const watchStates = new Map<Kind, WatchState>()
+  const entries: StreamEntry[] = []
+  let nextSeq = 0
+  /** The kinds whose watch failed and hasn't recovered, each with its failures since it last did. */
+  const failures = new Map<Kind, number>()
   let listener: (changes: readonly Change[]) => void = () => {}
+
+  function record(entry: Omit<StreamEntry, "seq" | "time">) {
+    if (entries.length >= STREAM_LIMIT) {
+      entries.shift()
+    }
+    entries.push({
+      seq: nextSeq++,
+      time: Date.now(),
+      source: entry.source,
+      kind: entry.kind,
+      name: entry.name,
+      text: entry.text,
+      group: entry.group,
+      nodes: entry.nodes,
+    })
+  }
+
+  /** Writes a watch's failure or a failed retry to the stream, or its recovery, as its state says. */
+  function reportWatch(kind: Kind, state: WatchState) {
+    const entry = (text: string, group: PhaseGroup) =>
+      record({ source: "watch", kind, name: "", text, group, nodes: [HEALTH] })
+    if (state.state === "retrying") {
+      const failed = failures.get(kind) ?? 0
+      const wait = Math.max(0, Math.round((state.nextAttempt - Date.now()) / 1000))
+      const what = failed === 0 ? "watch failed" : `retry ${failed} failed`
+      entry(`${what}: ${state.error} · retrying in ${wait}s`, "failed")
+      failures.set(kind, failed + 1)
+    } else if (state.state === "live" && failures.has(kind)) {
+      recovered(kind)
+    }
+  }
+
+  /** Writes that a kind's failed watch is back. */
+  function recovered(kind: Kind) {
+    failures.delete(kind)
+    record({ source: "watch", kind, name: "", text: "watch recovered", group: "ready", nodes: [HEALTH] })
+  }
+
+  /** The summary line of what the first lists held. */
+  function summarize() {
+    const counts = [
+      plural(objectsOf("TrainingPortal").length, "portal"),
+      plural(objectsOf("WorkshopEnvironment").length, "environment"),
+      plural(objectsOf("WorkshopSession").length, "session"),
+      plural(objectsOf("Workshop").length, "workshop"),
+    ]
+    record({ source: "app", kind: "Context", name: context, text: counts.join(" · "), group: undefined, nodes: [] })
+  }
 
   function heldOf(kind: Kind) {
     let objects = held.get(kind)
@@ -386,7 +558,7 @@ export function createStore(): Store {
   }
 
   /** Puts an object in the store, and says how that changed it, or null when it didn't. */
-  function put(kind: Kind, object: KubeObject): Change | null {
+  function put(kind: Kind, object: KubeObject): Applied | null {
     const objects = heldOf(kind)
     const name = nameOf(object)
     const before = objects.get(name)
@@ -394,12 +566,87 @@ export function createStore(): Store {
       return null
     }
     objects.set(name, object)
-    return { change: before ? "changed" : "created", kind, name }
+    return { change: { change: before ? "changed" : "created", kind, name }, before, after: object }
   }
 
   /** Takes an object out of the store, and says so, or null when it held none of that name. */
-  function remove(kind: Kind, name: string): Change | null {
-    return heldOf(kind).delete(name) ? { change: "deleted", kind, name } : null
+  function remove(kind: Kind, name: string): Applied | null {
+    const objects = heldOf(kind)
+    const before = objects.get(name)
+    if (!before) {
+      return null
+    }
+    objects.delete(name)
+    return { change: { change: "deleted", kind, name }, before, after: undefined }
+  }
+
+  /**
+   * The ids of the nodes an object of `kind` relates to: its own, then its environment's and its
+   * portal's. An allocation is shown with its session, so it relates to the session's nodes, and
+   * an installer resource with the health strip.
+   */
+  function nodesOf(kind: Kind, object: KubeObject): string[] {
+    if (installerKind(kind) !== undefined) {
+      return [HEALTH]
+    }
+    const name = nameOf(object)
+    const labels = object.metadata?.labels
+    switch (kind) {
+      case "WorkshopEnvironment": {
+        const portal = portalOf(object)
+        return [idOf(kind, name), ...(portal === undefined ? [] : [idOf("TrainingPortal", portal)])]
+      }
+      case "WorkshopSession":
+      case "WorkshopAllocation": {
+        const session = kind === "WorkshopAllocation" ? (labels?.[SESSION_LABEL] ?? name) : name
+        const environment = labels?.[ENVIRONMENT_LABEL]
+        const owner = environment === undefined ? undefined : heldOf("WorkshopEnvironment").get(environment)
+        const portal = owner ? portalOf(owner) : labels?.[PORTAL_LABEL]
+        return [
+          idOf("WorkshopSession", session),
+          ...(environment === undefined ? [] : [idOf("WorkshopEnvironment", environment)]),
+          ...(portal === undefined ? [] : [idOf("TrainingPortal", portal)]),
+        ]
+      }
+      default:
+        return [idOf(kind, name)]
+    }
+  }
+
+  /** Writes what a change did to the stream: its creation, its phase changing, or its deletion. */
+  function report(kind: Kind, applied: Applied) {
+    const { before, after } = applied
+    const object = after ?? before
+    if (!object) {
+      return
+    }
+    const nodes = nodesOf(kind, object)
+    const entry = (text: string, group: PhaseGroup | undefined) =>
+      record({ source: "change", kind, name: nameOf(object), text, group, nodes })
+    if (!before) {
+      // One found by a list after a reconnect can have a phase already.
+      const phase = installerKind(kind) === undefined ? phaseOf(object) : object.status?.phase
+      entry(phase === undefined ? "created" : `created in phase ${phase}`, groupOf(kind, object))
+      return
+    }
+    if (!after) {
+      entry("deleted", undefined)
+      return
+    }
+    if (installerKind(kind) !== undefined) {
+      // A phase change is drawn in the resource's group, as the strip draws it.
+      for (const change of installerChanges(before, after)) {
+        entry(change.text, change.group ?? groupOf(kind, after))
+      }
+      return
+    }
+    const was = phaseOf(before)
+    const now = phaseOf(after)
+    if (was !== now) {
+      const message = after.status?.educates?.message
+      const text = `phase ${was ?? NONE} → ${now ?? NONE}`
+      entry(message === undefined || message === "" ? text : `${text}: ${message}`, groupOf(kind, after))
+    }
   }
 
   function objectsOf(kind: Kind): KubeObject[] {
@@ -642,35 +889,50 @@ export function createStore(): Store {
 
   return {
     applyList: (kind, objects) => {
+      // A list after a failure is the watch's recovery, which comes before what it finds.
+      if (failures.has(kind)) {
+        recovered(kind)
+      }
       const seeding = !held.has(kind)
       const listed = new Set(objects.map(nameOf))
-      const changes: Change[] = []
+      const applied: Applied[] = []
       for (const name of [...heldOf(kind).keys()]) {
-        const change = listed.has(name) ? null : remove(kind, name)
-        if (change) {
-          changes.push(change)
+        const removed = listed.has(name) ? null : remove(kind, name)
+        if (removed) {
+          applied.push(removed)
         }
       }
       for (const object of objects) {
         const change = put(kind, object)
         if (change) {
-          changes.push(change)
+          applied.push(change)
         }
       }
       if (seeding) {
+        // The first list is the baseline: what it holds was there before the app.
+        if (KINDS.every((each) => held.has(each))) {
+          summarize()
+        }
         listener([])
-      } else if (changes.length > 0) {
-        listener(changes)
+        return
+      }
+      for (const each of applied) {
+        report(kind, each)
+      }
+      if (applied.length > 0) {
+        listener(applied.map((each) => each.change))
       }
     },
     applyEvent: (kind, event) => {
-      const change = event.type === "DELETED" ? remove(kind, nameOf(event.object)) : put(kind, event.object)
-      if (change) {
-        listener([change])
+      const applied = event.type === "DELETED" ? remove(kind, nameOf(event.object)) : put(kind, event.object)
+      if (applied) {
+        report(kind, applied)
+        listener([applied.change])
       }
     },
     applyWatchState: (kind, state) => {
       watchStates.set(kind, state)
+      reportWatch(kind, state)
       listener([])
     },
     watches: () => [...watchStates].map(([kind, state]) => ({ kind, state })),
@@ -685,6 +947,7 @@ export function createStore(): Store {
     object: (id) => lookUp(id)?.object ?? null,
     podScopes,
     health,
+    stream: () => [...entries],
     listen: (next) => {
       listener = next
     },
