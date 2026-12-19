@@ -14,9 +14,12 @@ import {
   text,
   truncate,
   widthOf,
+  wrap,
 } from "tui"
 import { createLocalActions } from "../actions/local-actions.ts"
+import { listContexts } from "../launch.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
+import type { Sources } from "../sources/sources.ts"
 import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove, NONE } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
@@ -26,10 +29,15 @@ import { drawStrip, STRIP } from "./strip.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
-  /** The kube context in view. */
+  /** The kube context the app launched on. */
   context: string
   /** What the cluster holds: the views draw from its selectors. */
   store: Store
+  /**
+   * The sources watching the context in view into the store, started before the viewer: a
+   * context switch moves them to the new context. Without them a switch moves only the views.
+   */
+  sources?: Sources
   /** Ends the app, once every subprocess is stopped. */
   quit: () => void
   /** Draws the app again: the store calls it on every change. */
@@ -40,6 +48,8 @@ export interface ViewerOptions {
 
 /** The scope of the keys that work only while a dialog is open. */
 const DIALOG = "dialog"
+/** The scope of the keys that work only while the context picker is open, with the dialog's. */
+const PICKER = "picker"
 /** The scope of the keys that work while the tree has the focus. */
 const TREE = "tree"
 /** The scope of the keys that work while the details pane has the focus. */
@@ -93,6 +103,12 @@ const SCROLLS = new Map<string, number>([
   ["scroll-down", 1],
 ])
 
+/** The picker's moves, by the action of the keys that stand for them. */
+const CONTEXT_MOVES = new Map<string, "up" | "down">([
+  ["previous-context", "up"],
+  ["next-context", "down"],
+])
+
 /** The rows the stream scrolls, by the action of the keys that stand for them. */
 const STREAM_SCROLLS = new Map<string, number>([
   ["stream-up", -1],
@@ -108,6 +124,7 @@ const keymap = createKeymap([
   { keys: "2", action: "events", description: "Events tab" },
   { keys: "3", action: "pods", description: "Pods tab" },
   { keys: "4", action: "yaml", description: "YAML tab" },
+  { keys: "c", action: "contexts", description: "switch context" },
   { keys: "o", action: "open", description: "open URL" },
   { keys: "y", action: "copy", description: "copy" },
   { keys: "a", action: "hide-stream", description: "hide stream" },
@@ -132,6 +149,10 @@ const keymap = createKeymap([
   // The stream's viewport takes the arrows itself; the letters reach the app, which scrolls it.
   { keys: ["up", "k"], action: "stream-up", description: "scroll up", scope: STREAM },
   { keys: ["down", "j"], action: "stream-down", description: "scroll down", scope: STREAM },
+  // The picker sees each key before its list does, and moves the list's highlight with these.
+  { keys: ["up", "k"], action: "previous-context", description: "previous context", scope: PICKER },
+  { keys: ["down", "j"], action: "next-context", description: "next context", scope: PICKER },
+  { keys: "enter", action: "choose-context", description: "switch to it", scope: PICKER },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
@@ -166,21 +187,37 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
   })
 }
 
+/** The context picker's state. */
+interface Picker {
+  open: boolean
+  /** The kubeconfig's contexts, or undefined while they are read. */
+  contexts: string[] | undefined
+  /** Why kubectl can't list them, or "". */
+  error: string
+  /** The context the highlight is on. */
+  highlighted: string
+}
+
 /** The app: what `runApp` or `createTestApp` runs. */
 export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
   /** Whether the details pane shows the strip: from when the strip takes the focus until the tree does. */
   let stripSelected = false
   let streamMode: StreamMode = "shown"
-  const tree = createPortalTree(options.store)
-  const pods = createPodsTab(options)
-  const details = createDetailsPane(options.store, pods)
-  const stream = createStreamPane(options.store)
-  const actions = createLocalActions({
-    runner: options.runner,
-    context: options.context,
-    platform: options.platform ?? process.platform,
-  })
+  /** The kube context in view. */
+  let context = options.context
+  const platform = options.platform ?? process.platform
+  // A context switch makes the views and the actions anew, each as it starts.
+  let tree = createPortalTree(options.store)
+  let pods = createPodsTab({ runner: options.runner, context, redraw: options.redraw })
+  let details = createDetailsPane(options.store, pods)
+  let stream = createStreamPane(options.store)
+  let actions = createLocalActions({ runner: options.runner, context, platform })
+  let picker: Picker = { open: false, contexts: undefined, error: "", highlighted: "" }
+  /** How many times the picker has read the contexts: only the newest read fills it. */
+  let reads = 0
+  /** Moves the picker's highlight as the arrow key a key stands for does. */
+  let moveInPicker: (key: Key) => boolean = () => false
   /** What the last copy or open said, which the help line shows in place of the keys until the next key. */
   let message = ""
   options.store.listen(() => options.redraw())
@@ -257,6 +294,61 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
   }
 
+  /** Opens the context picker on the context in view, and reads the kubeconfig's contexts for it. */
+  function openPicker() {
+    const read = ++reads
+    helpOpen = false
+    picker = { open: true, contexts: undefined, error: "", highlighted: context }
+    void listContexts(options.runner)
+      .catch(() => ({ contexts: [], error: "Couldn't start kubectl." }))
+      .then((listed) => {
+        if (read === reads && picker.open) {
+          picker.contexts = listed.contexts
+          picker.error = listed.error
+          options.redraw()
+        }
+      })
+  }
+
+  /**
+   * Moves the whole app to the context `next`: every watch on the one in view stops, the store
+   * and the views start over, and the watches start again on `next`. The kubeconfig stays as it
+   * is: only the `--context` of each kubectl call changes.
+   */
+  function choose(next: string) {
+    picker.open = false
+    if (next === context) {
+      return
+    }
+    // The Pods tab's watches stop as the sources' do, before any starts on `next`.
+    pods.end()
+    context = next
+    tree = createPortalTree(options.store)
+    pods = createPodsTab({ runner: options.runner, context, redraw: options.redraw })
+    details = createDetailsPane(options.store, pods)
+    stream = createStreamPane(options.store)
+    actions = createLocalActions({ runner: options.runner, context, platform })
+    stripSelected = false
+    options.sources?.switchTo(next)
+  }
+
+  /** What a key does while the picker is open: true when it did something. */
+  function pickerKeys(key: Key) {
+    const action = keymap.handle(key, [PICKER, DIALOG])
+    const move = action === null ? undefined : CONTEXT_MOVES.get(action)
+    if (move) {
+      return moveInPicker({ ...key, name: move, base: move, text: "" })
+    }
+    if (action === "choose-context") {
+      if (picker.contexts?.includes(picker.highlighted)) {
+        choose(picker.highlighted)
+      }
+      return true
+    }
+    // Escape is left to the dialog, which closes on it; no other key acts behind it.
+    return action === "quit" ? act(action, key) : false
+  }
+
   /** Runs the action a key stands for; false when it has none here. */
   function act(action: string | null, key: Key): boolean {
     const move = action === null ? undefined : MOVES.get(action)
@@ -294,6 +386,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
       streamMode = streamMode === "hidden" ? "shown" : "hidden"
     } else if (action === "maximize-stream") {
       streamMode = streamMode === "maximized" ? "shown" : "maximized"
+    } else if (action === "contexts") {
+      openPicker()
     } else if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
@@ -325,7 +419,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, EVENTS, PODS, YAML, STREAM]))
+    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, STREAM]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -347,6 +441,65 @@ export function createViewer(options: ViewerOptions): AppOptions {
     )
   }
 
+  /** Draws the context picker: the contexts, the one in view marked, or what it says while it has none. */
+  function drawPicker(frame: Frame) {
+    const contexts = picker.contexts ?? []
+    let said = ""
+    if (picker.contexts === undefined) {
+      said = "Reading the kubeconfig's contexts…"
+    } else if (picker.error !== "") {
+      said = picker.error
+    } else if (contexts.length === 0) {
+      said = "The kubeconfig has no contexts."
+    }
+    // Around a name: the border, the dialog's padding, the list's own and the mark of the one in view.
+    const wanted =
+      said === "" ? Math.max(...contexts.map((name) => widthOf(name))) + 10 : Math.min(widthOf(said) + 4, 72)
+    const width = Math.min(Math.max(wanted, 24), frame.rect.columns - 2)
+    const lines = said === "" ? [] : wrap(said, width - 4)
+    const height = Math.min((said === "" ? contexts.length : lines.length) + 2, frame.rect.rows - 2)
+    Dialog.Root(
+      frame,
+      {
+        id: "contexts",
+        title: "Contexts",
+        open: picker.open,
+        onOpenChange: (open) => (picker.open = open),
+        keys: pickerKeys,
+      },
+      (root) =>
+        Dialog.Content(root, center(frame.rect, width, height), (content) => {
+          if (said !== "") {
+            const style = picker.error === "" ? frame.theme.muted : frame.theme.warning
+            lines.forEach((line, row) =>
+              text(frame, content.rect.x + 1, content.rect.y + row, line, style, content.rect),
+            )
+            return
+          }
+          Listbox.Root(
+            frame,
+            {
+              id: "context-list",
+              label: "Contexts",
+              items: contexts.map((name) => ({ value: name, label: name })),
+              // The context in view is the list's chosen item, which it marks.
+              value: context,
+              highlighted: picker.highlighted,
+              onHighlight: (value) => (picker.highlighted = value),
+              onValueChange: (value) => choose(value),
+              // Letters are the app's keys, not a search of the contexts.
+              typeahead: false,
+              autoFocus: true,
+            },
+            (list) => {
+              moveInPicker = (key) => list.api.navigate(key)
+              Listbox.Content(list, content.rect)
+            },
+          )
+        }),
+    )
+  }
+
   function view(frame: Frame) {
     const shown = streamMode === "shown"
     const rows = split(frame.rect, "rows", shown ? [1, { grow: 1 }, { percent: 30, min: 6 }, 1] : [1, { grow: 1 }, 1])
@@ -359,7 +512,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
-    if (drawStrip(frame, strip, options.context, options.store)) {
+    if (drawStrip(frame, strip, context, options.store)) {
       stripSelected = true
     }
     if (!explorer) {
@@ -386,9 +539,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (message !== "") {
       text(frame, helpRect.x, helpRect.y, truncate(message, helpRect.columns), undefined, helpRect)
     } else {
-      drawHelp(frame, helpRect, helpLine(keymap.help(focusedScope())))
+      drawHelp(frame, helpRect, helpLine(keymap.help(picker.open ? [PICKER, DIALOG] : focusedScope())))
     }
     drawFullHelp(frame)
+    drawPicker(frame)
   }
 
   return {

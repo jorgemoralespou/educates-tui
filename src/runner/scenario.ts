@@ -113,11 +113,14 @@ export async function flush() {
 /**
  * Scripts a fake runner with a scenario recorded under `test/fixtures/<name>`: the config calls
  * and the lists return what they printed before the watches started, a failed command fails the
- * same way, and the watches the capture ended answer on cue, through `release` and `print`.
+ * same way, and the watches the capture ended answer on cue, through `release` and `print`. The
+ * command lines name the context it was recorded on, or `context` when one is given, which plays
+ * the recording as another context's.
  */
-export function playScenario(runner: FakeRunner, name: string): Scenario {
+export function playScenario(runner: FakeRunner, name: string, context?: string): Scenario {
   const folder = new URL(`${name}/`, FIXTURES)
-  const manifest = readManifest(folder)
+  const recorded = readManifest(folder)
+  const manifest = { ...recorded, context: context ?? recorded.context }
   const read = (command: RecordedCommand) => readFileSync(new URL(command.stdout, folder), "utf8")
   const lines = new Map<string, string>()
   const cues = new Map<string, Cue>()

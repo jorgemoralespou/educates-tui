@@ -131,3 +131,12 @@ so those tests mock it and `Date` with
 `mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })` and move
 the clock with `mock.timers.tick(ms)`, then `await flush()`. Leaving
 `setImmediate` out of the mocked APIs keeps `flush()` working.
+
+Every recording was made on `kind-educates`. A third argument plays a
+scenario as another context's: `playScenario(runner, "throwaway-environments",
+"solo-01")` scripts its command lines with `--context solo-01`, so a context
+switch test has a second cluster on the same runner. The recorded
+`kubectl config get-contexts -o name` lists `kind-educates` and `solo-01`.
+The fake runner's `log` keeps every start and stop in the order they came,
+as `start <line>` and `stop <line>`, which is how a test checks that the old
+context's watches stop before any starts on the new one.

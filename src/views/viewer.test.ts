@@ -44,14 +44,14 @@ describe("the viewer", () => {
   })
 
   test("splits the screen into the strip, the explorer, the stream and the help line", async () => {
-    const { app } = await open([], kubeconfig(), { columns: 210, rows: 30 })
+    const { app } = await open([], kubeconfig(), { columns: 240, rows: 30 })
     const explorer = app.find("Explorer")
     const stream = app.find("Activity")
     assert.equal(explorer?.y, 1)
     assert.ok(stream && stream.y > 1 && stream.y < 28, `the stream pane starts at row ${stream?.y}`)
     assert.equal(
       app.screen()[29]?.trim(),
-      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab · o open URL · y copy · a hide stream · m maximize stream",
+      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab · c switch context · o open URL · y copy · a hide stream · m maximize stream",
     )
   })
 
@@ -67,12 +67,13 @@ describe("the viewer", () => {
   })
 
   test("? opens a dialog listing every key, and Esc closes it", async () => {
-    const { app, quits } = await open([])
+    // Tall enough for every key.
+    const { app, quits } = await open([], kubeconfig(), { columns: 100, rows: 40 })
     app.press("?")
     const keys = app.find("Keys")
     assert.ok(keys, "the dialog is open")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["? help", "q, ctrl+c quit", "escape close"]) {
+    for (const row of ["? help", "q, ctrl+c quit", "c switch context", "enter switch to it", "escape close"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the dialog lists "${row}"`,

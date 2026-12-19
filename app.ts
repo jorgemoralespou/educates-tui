@@ -15,18 +15,20 @@ if (launched.kind === "exit") {
 }
 
 const store = createStore(launched.context)
+// The sources start before the viewer listens to the store, so nothing redraws before the app runs.
+const sources = startSources({ runner, context: launched.context, store })
 const app = runApp({
   ...createViewer({
     runner,
     context: launched.context,
     store,
+    sources,
     quit: () => app.stop(),
     redraw: () => app.redraw(),
   }),
   // A closed pane or a kill ends the app without its keys: the subprocesses stop all the same.
   onSignal: () => runner.stopAll(),
 })
-startSources({ runner, context: launched.context, store })
 const code = await app.done()
 runner.stopAll()
 process.exit(code)

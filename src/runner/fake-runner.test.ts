@@ -99,6 +99,21 @@ describe("the fake process runner", () => {
     assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "my-portal" }])
   })
 
+  test("logs every start and every stop of a running process in the order they came", async () => {
+    const runner = createFakeRunner()
+    runner.on("kubectl get workshops --watch").hangs()
+    runner.on("kubectl config current-context").returns("kind-educates\n")
+    const watch = runner.start("kubectl", ["get", "workshops", "--watch"])
+    await runner.start("kubectl", ["config", "current-context"]).exited
+    watch.stop()
+    watch.stop()
+    assert.deepEqual(runner.log, [
+      "start kubectl get workshops --watch",
+      "start kubectl config current-context",
+      "stop kubectl get workshops --watch",
+    ])
+  })
+
   test("refuses a command line nothing scripted", () => {
     const runner = createFakeRunner()
     assert.throws(() => runner.start("kubectl", ["delete", "workshops", "--all"]), {
