@@ -3,7 +3,7 @@ import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
-import type { VerticalArrow } from "./arrows.ts"
+import { asArrow, type VerticalArrow } from "./arrows.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 export interface PodsTabOptions {
@@ -140,6 +140,6 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
       stop()
     },
     focused: () => hasFocus,
-    move: (key, direction) => navigate({ ...key, name: direction, base: direction, text: "" }),
+    move: (key, direction) => navigate(asArrow(key, direction)),
   }
 }

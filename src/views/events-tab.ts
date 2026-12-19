@@ -1,6 +1,6 @@
 import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
 import type { Store, WarningEvent } from "../store/store.ts"
-import type { VerticalArrow } from "./arrows.ts"
+import { asArrow, type VerticalArrow } from "./arrows.ts"
 import { clock } from "./clock.ts"
 import { phaseStyle } from "./phase-style.ts"
 
@@ -82,6 +82,6 @@ export function createEventsTab(store: Store): EventsTab {
   return {
     draw,
     focused: () => hasFocus,
-    move: (key, direction) => navigate({ ...key, name: direction, base: direction, text: "" }),
+    move: (key, direction) => navigate(asArrow(key, direction)),
   }
 }

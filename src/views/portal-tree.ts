@@ -9,7 +9,7 @@ import {
   WORKSHOPS_ROOT,
 } from "../store/store.ts"
 import { NONE, plural } from "../words.ts"
-import type { ArrowDirection } from "./arrows.ts"
+import { type ArrowDirection, asArrow } from "./arrows.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** What the tree calls a node that isn't a resource: a root, or the group. Any other id is its own name. */
@@ -227,7 +227,7 @@ export function createPortalTree(store: Store): PortalTree {
 
   return {
     draw,
-    move: (key, direction) => navigate({ ...key, name: direction, base: direction, text: "" }),
+    move: (key, direction) => navigate(asArrow(key, direction)),
     focused: () => hasFocus,
     selected: () => highlighted,
   }

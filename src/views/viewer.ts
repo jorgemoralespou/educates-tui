@@ -23,7 +23,7 @@ import type { Sources } from "../sources/sources.ts"
 import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
-import type { ArrowDirection, VerticalArrow } from "./arrows.ts"
+import { type ArrowDirection, asArrow, type VerticalArrow } from "./arrows.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree } from "./portal-tree.ts"
@@ -352,7 +352,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     const action = keymap.handle(key, [PICKER, DIALOG])
     const move = action === null ? undefined : CONTEXT_MOVES.get(action)
     if (move) {
-      return moveInPicker({ ...key, name: move, base: move, text: "" })
+      return moveInPicker(asArrow(key, move))
     }
     if (action === "choose-context") {
       if (picker.contexts?.includes(picker.highlighted)) {
