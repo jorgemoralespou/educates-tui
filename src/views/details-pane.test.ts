@@ -298,4 +298,24 @@ describe("the details pane", () => {
     app.press("j")
     assert.deepEqual(highlightedRows(app), ["Message –"], "a move brings it back into view")
   })
+
+  test("lists its keys, Tab's and 1's in the full help", async () => {
+    const { app } = await open("healthy-install")
+    app.press("?")
+    const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
+    const rows = [
+      "up, k previous field",
+      "down, j next field",
+      "home first field",
+      "end last field",
+      "tab next pane",
+      "1 Status tab",
+    ]
+    for (const row of rows) {
+      assert.ok(
+        lines.some((line) => line.includes(row)),
+        `the full help lists "${row}"`,
+      )
+    }
+  })
 })
