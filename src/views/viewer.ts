@@ -11,12 +11,12 @@ import {
   type KeyHelpEntry,
   Listbox,
   split,
-  text,
   widthOf,
 } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
+import { drawStrip } from "./strip.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
@@ -129,7 +129,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
-    text(frame, strip.x + 1, strip.y, `context ${options.context}`)
+    drawStrip(frame, strip, options.context, options.store)
     tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
     drawBox(frame.cells, stream, { title: "Activity", style: muted })
     drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help()))
