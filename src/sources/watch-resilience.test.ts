@@ -8,9 +8,10 @@ import { startSources } from "./sources.ts"
 type Kind = ReturnType<Store["watches"]>[number]["kind"]
 
 const PORTALS = "trainingportals.training.educates.dev"
+const ENVIRONMENTS = "workshopenvironments.training.educates.dev"
 const RESOURCES = [
   PORTALS,
-  "workshopenvironments.training.educates.dev",
+  ENVIRONMENTS,
   "workshopsessions.training.educates.dev",
   "educatesclusterconfigs.config.educates.dev",
 ]
@@ -25,6 +26,14 @@ function states(store: Store) {
 /** The full state of one kind's watch. */
 function stateOf(store: Store, kind: Kind) {
   return store.watches().find((watch) => watch.kind === kind)?.state
+}
+
+/** The environments in the store's tree, with their phases. */
+function environments(store: Store) {
+  return store
+    .tree()
+    .portals.flatMap((portal) => portal.environments)
+    .map((environment) => `${environment.name} ${environment.phase ?? "–"}`)
 }
 
 /** Moves the mocked clock on by `ms`, then lets the processes it started answer. */
@@ -164,5 +173,50 @@ describe("the watches", () => {
     const state = stateOf(store, "TrainingPortal")
     assert(state?.state === "retrying")
     assert.equal(state.nextAttempt - Date.now(), 2000)
+  })
+
+  test("a reconnect applies what changed while the watch was down, and reports each change once", async () => {
+    const { runner, scenario, store } = await healthy()
+    const [gone, failing, kept, ...rest] = scenario.documents
+      .filter((document) => document.watch === "watch.workshopenvironments")
+      .map((document) => document.value.object)
+    assert.ok(gone && failing && kept)
+    const reported: string[] = []
+    store.listen((changes) => reported.push(...changes.map((change) => `${change.change} ${change.name}`)))
+    const lost = recordedFailure("failing-watch", "watch.trainingportals")
+    scenario.cue("watch.workshopenvironments").fail(lost.stderr, lost.code)
+    await flush()
+
+    // While the watch is down, one environment goes, one fails and a new one starts.
+    const failed = {
+      ...failing,
+      metadata: { ...failing.metadata, resourceVersion: "999999" },
+      status: { educates: { ...failing.status?.educates, phase: "Failed" } },
+    }
+    const added = { ...kept, metadata: { ...kept.metadata, name: "solo-io-w99", resourceVersion: "999998" } }
+    const listed = [failed, kept, ...rest, added]
+    runner
+      .on(scenario.line(["get", ENVIRONMENTS, "-o", "json"]))
+      .returns(JSON.stringify({ apiVersion: "v1", items: listed, kind: "List" }, null, 4))
+    await tick(1000)
+
+    assert.deepEqual(reported.sort(), [
+      `changed ${failing.metadata.name}`,
+      "created solo-io-w99",
+      `deleted ${gone.metadata.name}`,
+    ])
+    const held = environments(store)
+    assert.equal(held.length, 11)
+    assert.ok(held.includes(`${failing.metadata.name} Failed`))
+    assert.ok(held.includes("solo-io-w99 Running"))
+    assert.ok(!held.some((environment) => environment.startsWith(`${gone.metadata.name} `)))
+
+    // The new watch replays the listing as ADDED events, which report nothing again.
+    reported.length = 0
+    for (const object of listed) {
+      scenario.print("watch.workshopenvironments", { type: "ADDED", object })
+    }
+    assert.deepEqual(reported, [])
+    assert.deepEqual(environments(store), held)
   })
 })
