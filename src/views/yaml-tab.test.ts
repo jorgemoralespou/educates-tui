@@ -214,3 +214,73 @@ describe("the YAML tab", () => {
     ])
   })
 })
+
+describe("the YAML tab's scrolling", () => {
+  test("scrolls with the arrows, j and k, and the wheel", async () => {
+    const { app } = await open("healthy-install")
+    app.press("j")
+    app.press("4")
+    app.press("tab")
+    const first = () => tabRows(app)[0]
+    assert.equal(first(), "apiVersion: training.educates.dev/v1beta1")
+    app.press("j")
+    assert.equal(first(), "kind: TrainingPortal")
+    app.press("down")
+    assert.equal(first(), "metadata:")
+    app.press("k")
+    assert.equal(first(), "kind: TrainingPortal")
+    app.press("up")
+    assert.equal(first(), "apiVersion: training.educates.dev/v1beta1")
+    const at = app.find("apiVersion:")
+    assert.ok(at)
+    app.wheel(at.x, at.y, "down")
+    assert.equal(first(), "  annotations:")
+  })
+
+  test("names its keys in the help line while it has the focus, and in the full help", async () => {
+    const { app } = await open("healthy-install", { columns: 160, rows: 30 })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    app.press("j")
+    app.press("4")
+    app.press("tab")
+    assert.equal(help(), "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 4 YAML tab")
+    app.press("1")
+    assert.ok(help().startsWith("k previous field · j next field"), help())
+    app.press("?")
+    const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
+    for (const row of ["up, k scroll up", "down, j scroll down", "4 YAML tab"]) {
+      assert.ok(
+        lines.some((line) => line.includes(row)),
+        `the full help lists "${row}"`,
+      )
+    }
+  })
+
+  test("keeps the focus in the details pane when 4 opens it from the Status", async () => {
+    const { app } = await open("healthy-install", { columns: 160, rows: 30 })
+    app.press("j")
+    app.press("tab")
+    app.press("4")
+    assert.ok(app.screen()[29]?.trim().startsWith("k scroll up"), "the help line names the YAML's keys")
+    app.press("j")
+    assert.equal(tabRows(app)[0], "kind: TrainingPortal")
+    assert.equal(app.find("Explorer")?.y, 1)
+  })
+
+  test("starts at the top for each node, and keeps its place while the node is shown", async () => {
+    const { app } = await open("healthy-install")
+    app.press("j")
+    app.press("4")
+    app.press("tab")
+    app.press("j")
+    app.press("j")
+    assert.equal(tabRows(app)[0], "metadata:")
+    app.press("1")
+    app.press("4")
+    assert.equal(tabRows(app)[0], "metadata:", "the YAML keeps its place across the tabs")
+    app.press("tab")
+    app.press("j")
+    assert.equal(tabRows(app)[0], "apiVersion: training.educates.dev/v1beta1")
+    assert.equal(tabRows(app)[1], "kind: WorkshopEnvironment")
+  })
+})

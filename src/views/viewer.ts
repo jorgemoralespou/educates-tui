@@ -37,6 +37,8 @@ const DIALOG = "dialog"
 const TREE = "tree"
 /** The scope of the keys that work while the details pane has the focus. */
 const DETAILS = "details"
+/** The scope of the keys that work while the details pane has the focus on its YAML tab. */
+const YAML = "yaml"
 
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
@@ -52,6 +54,12 @@ const FIELD_MOVES = new Map<string, FieldMove>([
   ["next-field", "next"],
   ["first-field", "first"],
   ["last-field", "last"],
+])
+
+/** The rows the YAML scrolls, by the action of the keys that stand for them. */
+const SCROLLS = new Map<string, number>([
+  ["scroll-up", -1],
+  ["scroll-down", 1],
 ])
 
 const keymap = createKeymap([
@@ -70,6 +78,9 @@ const keymap = createKeymap([
   { keys: ["down", "j"], action: "next-field", description: "next field", scope: DETAILS },
   { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
   { keys: "end", action: "last-field", description: "last field", scope: DETAILS },
+  // The YAML's viewport takes the arrows itself; the letters reach the app, which scrolls it.
+  { keys: ["up", "k"], action: "scroll-up", description: "scroll up", scope: YAML },
+  { keys: ["down", "j"], action: "scroll-down", description: "scroll down", scope: YAML },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
@@ -121,6 +132,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (fieldMove) {
       return details.move(fieldMove)
     }
+    const scroll = action === null ? undefined : SCROLLS.get(action)
+    if (scroll) {
+      return details.scroll(scroll)
+    }
     if (action === "status" || action === "yaml") {
       return details.open(action)
     }
@@ -140,11 +155,14 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (tree.focused()) {
       return TREE
     }
-    return details.focused() ? DETAILS : undefined
+    if (!details.focused()) {
+      return undefined
+    }
+    return details.tab() === "yaml" ? YAML : DETAILS
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS]))
+    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, YAML]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(

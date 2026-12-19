@@ -11,6 +11,12 @@ const TABS = [
   { value: "yaml", label: "YAML" },
 ]
 
+/**
+ * The id of the scroll area each tab draws its body in: one id for every tab, so the focus stays
+ * in the pane when another tab opens.
+ */
+const BODY = "details-body"
+
 /** What a missing value shows. */
 const NONE = "–"
 
@@ -41,6 +47,10 @@ export interface DetailsPane {
   open(tab: string): boolean
   /** Moves the highlighted field; false when it can't move that way. */
   move(to: FieldMove): boolean
+  /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
+  scroll(rows: number): boolean
+  /** The open tab. */
+  tab(): string
   /** Whether the details pane has the focus. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
@@ -151,8 +161,9 @@ function layOut(fields: readonly Field[], columns: number) {
 export function createDetailsPane(store: Store): DetailsPane {
   let tab = "status"
   let offset = 0
-  /** The first row of the YAML in view. */
+  /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
+  let yamlLimit = 0
   let hasFocus = false
   /** The node drawn last: another one starts at its first field, scrolled to the top. */
   let shownNode = ""
@@ -194,7 +205,7 @@ export function createDetailsPane(store: Store): DetailsPane {
     ScrollArea.Root(
       frame,
       {
-        id: "status",
+        id: BODY,
         label: "Status",
         total: details ? rows.length : 1,
         offset,
@@ -241,10 +252,11 @@ export function createDetailsPane(store: Store): DetailsPane {
   function drawYaml(frame: Frame, area: Rect, object: KubeObject | null) {
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
     const rows = object ? yamlRows(yamlOf(object), area.columns - 1) : []
+    yamlLimit = Math.max(0, rows.length - area.rows)
     ScrollArea.Root(
       frame,
       {
-        id: "yaml",
+        id: BODY,
         label: "YAML",
         total: object ? rows.length : 1,
         offset: yamlOffset,
@@ -322,6 +334,14 @@ export function createDetailsPane(store: Store): DetailsPane {
       reveal = true
       return true
     },
+    scroll: (rows) => {
+      if (tab !== "yaml") {
+        return false
+      }
+      yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
+      return true
+    },
+    tab: () => tab,
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
   }
