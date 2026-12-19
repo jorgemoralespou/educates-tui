@@ -1,0 +1,40 @@
+/**
+ * The one module that starts subprocesses: `kubectl` watches and one-shot calls, and the
+ * clipboard and open-URL commands. Everything above it talks to a `ProcessRunner`, so tests swap
+ * in the fake runner.
+ */
+
+/** How a process ended. */
+export interface ProcessExit {
+  /** The exit code, or null when the process didn't exit by itself: a signal ended it. */
+  code: number | null
+  /** Everything the process wrote to stderr. */
+  stderr: string
+  /** True when the command isn't on the PATH, so no process started. */
+  notFound: boolean
+}
+
+export interface StartOptions {
+  /** Text written to the process's stdin, which is then closed. */
+  stdin?: string
+  /** Called with each piece of stdout as it arrives. */
+  onStdout?: (chunk: string) => void
+}
+
+/** A process the runner started. */
+export interface ProcessHandle {
+  readonly command: string
+  readonly args: readonly string[]
+  /** Settles once the process has ended and all its output has arrived. */
+  readonly exited: Promise<ProcessExit>
+  /** Stops the process. Does nothing once it has ended. */
+  stop(): void
+}
+
+export interface ProcessRunner {
+  start(command: string, args: readonly string[], options?: StartOptions): ProcessHandle
+  /** The handles started that haven't ended, oldest first. */
+  running(): readonly ProcessHandle[]
+  /** Stops every handle that hasn't ended. */
+  stopAll(): void
+}

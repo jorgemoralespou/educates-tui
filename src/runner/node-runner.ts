@@ -1,0 +1,62 @@
+import { spawn } from "node:child_process"
+import type { ProcessExit, ProcessHandle, ProcessRunner, StartOptions } from "./process-runner.ts"
+
+/** The real runner: each command runs as a child process through `node:child_process`. */
+export function createNodeRunner(): ProcessRunner {
+  const running: ProcessHandle[] = []
+
+  function start(command: string, args: readonly string[], options: StartOptions = {}): ProcessHandle {
+    const child = spawn(command, [...args], {
+      stdio: [options.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    })
+    if (options.stdin !== undefined) {
+      child.stdin?.end(options.stdin)
+    }
+    let stderr = ""
+    child.stdout?.setEncoding("utf8")
+    child.stdout?.on("data", (chunk: string) => options.onStdout?.(chunk))
+    child.stderr?.setEncoding("utf8")
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk
+    })
+    let ended = false
+    const exited = new Promise<ProcessExit>((resolve) => {
+      const end = (exit: ProcessExit) => {
+        if (ended) {
+          return
+        }
+        ended = true
+        running.splice(running.indexOf(handle), 1)
+        resolve(exit)
+      }
+      child.on("close", (code: number | null) => end({ code, stderr, notFound: false }))
+      // A process that can't start emits `error` instead: ENOENT when the command isn't found.
+      child.on("error", (error: NodeJS.ErrnoException) => {
+        const notFound = error.code === "ENOENT"
+        end({ code: null, stderr: notFound ? "" : error.message, notFound })
+      })
+    })
+    const handle: ProcessHandle = {
+      command,
+      args,
+      exited,
+      stop: () => {
+        if (!ended) {
+          child.kill()
+        }
+      },
+    }
+    running.push(handle)
+    return handle
+  }
+
+  return {
+    start,
+    running: () => [...running],
+    stopAll: () => {
+      for (const handle of [...running]) {
+        handle.stop()
+      }
+    },
+  }
+}
