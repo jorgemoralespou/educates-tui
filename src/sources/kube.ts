@@ -88,10 +88,10 @@ interface RawWatchEvent {
   object?: unknown
 }
 
-/** The objects of a `kubectl get -o json` list, or null when the document isn't one. */
-export function parseList(document: string): KubeObject[] | null {
+/** The items of a `kubectl get -o json` list, each read as a `T`, or null when the document isn't one. */
+function parseItems<T>(document: string): T[] | null {
   try {
-    const list = JSON.parse(document) as { items?: KubeObject[] }
+    const list = JSON.parse(document) as { items?: T[] }
     return list.items ?? null
   } catch {
     return null
@@ -99,10 +99,10 @@ export function parseList(document: string): KubeObject[] | null {
 }
 
 /**
- * A watch event that adds, changes or deletes an object, or null for any other document: a
- * bookmark, an error, or text that isn't an event.
+ * A watch event that adds, changes or deletes something, read as a `T`, or null for any other
+ * document: a bookmark, an error, or text that isn't an event.
  */
-export function parseWatchEvent(document: string): WatchEvent | null {
+function parseChange<T>(document: string): { type: "ADDED" | "MODIFIED" | "DELETED"; object: T } | null {
   try {
     const raw = JSON.parse(document) as RawWatchEvent
     const type = raw.type
@@ -110,11 +110,24 @@ export function parseWatchEvent(document: string): WatchEvent | null {
       return null
     }
     // An error event's object is a Status, whose `status` is a string: check the object only now.
-    const object = raw.object as KubeObject
+    const object = raw.object as T
     return { type, object }
   } catch {
     return null
   }
+}
+
+/** The objects of a `kubectl get -o json` list, or null when the document isn't one. */
+export function parseList(document: string): KubeObject[] | null {
+  return parseItems<KubeObject>(document)
+}
+
+/**
+ * A watch event that adds, changes or deletes an object, or null for any other document: a
+ * bookmark, an error, or text that isn't an event.
+ */
+export function parseWatchEvent(document: string): WatchEvent | null {
+  return parseChange<KubeObject>(document)
 }
 
 /** An object's name, or "" when it has none. */
@@ -154,28 +167,12 @@ export interface PodEvent {
 
 /** The pods of a `kubectl get pods -o json` list, or null when the document isn't one. */
 export function parsePodList(document: string): Pod[] | null {
-  try {
-    const list = JSON.parse(document) as { items?: Pod[] }
-    return list.items ?? null
-  } catch {
-    return null
-  }
+  return parseItems<Pod>(document)
 }
 
 /** A pod watch event that adds, changes or deletes a pod, or null for any other document. */
 export function parsePodEvent(document: string): PodEvent | null {
-  try {
-    const raw = JSON.parse(document) as RawWatchEvent
-    const type = raw.type
-    if (type !== "ADDED" && type !== "MODIFIED" && type !== "DELETED") {
-      return null
-    }
-    // An error event's object is a Status, whose `status` is a string: check the object only now.
-    const object = raw.object as Pod
-    return { type, object }
-  } catch {
-    return null
-  }
+  return parseChange<Pod>(document)
 }
 
 /**
@@ -218,26 +215,10 @@ export interface KubeEventChange {
 
 /** The Events of a `kubectl get events -o json` list, or null when the document isn't one. */
 export function parseEventList(document: string): KubeEvent[] | null {
-  try {
-    const list = JSON.parse(document) as { items?: KubeEvent[] }
-    return list.items ?? null
-  } catch {
-    return null
-  }
+  return parseItems<KubeEvent>(document)
 }
 
 /** An Event watch event that adds, changes or deletes an Event, or null for any other document. */
 export function parseEventChange(document: string): KubeEventChange | null {
-  try {
-    const raw = JSON.parse(document) as RawWatchEvent
-    const type = raw.type
-    if (type !== "ADDED" && type !== "MODIFIED" && type !== "DELETED") {
-      return null
-    }
-    // An error event's object is a Status, whose `status` is a string: check the object only now.
-    const object = raw.object as KubeEvent
-    return { type, object }
-  } catch {
-    return null
-  }
+  return parseChange<KubeEvent>(document)
 }
