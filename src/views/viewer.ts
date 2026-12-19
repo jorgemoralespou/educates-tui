@@ -60,6 +60,7 @@ const keymap = createKeymap([
   // tui moves the focus on Tab itself: this binding is there for the help.
   { keys: "tab", action: "next-pane", description: "next pane" },
   { keys: "1", action: "status", description: "Status tab" },
+  { keys: "4", action: "yaml", description: "YAML tab" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
@@ -120,8 +121,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (fieldMove) {
       return details.move(fieldMove)
     }
-    if (action === "status") {
-      return details.open("status")
+    if (action === "status" || action === "yaml") {
+      return details.open(action)
     }
     if (action === "help") {
       helpOpen = !helpOpen

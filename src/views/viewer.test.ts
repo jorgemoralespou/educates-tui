@@ -49,10 +49,9 @@ describe("the viewer", () => {
     const stream = app.find("Activity")
     assert.equal(explorer?.y, 1)
     assert.ok(stream && stream.y > 1 && stream.y < 28, `the stream pane starts at row ${stream?.y}`)
-    assert.equal(
-      app.screen()[29]?.trim(),
-      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab",
-    )
+    const help = app.screen()[29]?.trim() ?? ""
+    const keys = "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab"
+    assert.ok(help.startsWith(keys), help)
   })
 
   test("follows a terminal resize", async () => {

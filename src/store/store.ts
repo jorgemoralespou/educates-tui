@@ -166,6 +166,8 @@ export interface Store {
   tree(): Tree
   /** The details of the node `id` names, by its kind and name, or null when it holds none. */
   details(id: string): Details | null
+  /** The object the node `id` names, whole, as the watches last reported it, or null when it holds none. */
+  object(id: string): KubeObject | null
   /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
    * a kind's first list, which seeds the store, nor for a watch's state. A document that changes
@@ -407,13 +409,20 @@ export function createStore(): Store {
     }
   }
 
-  function details(id: string): Details | null {
+  /** The kind and object the node `id` names, or null when the store holds none. */
+  function lookUp(id: string) {
     const slash = id.indexOf("/")
     const kind = kindOf(id.slice(0, Math.max(0, slash)))
     const object = kind === undefined ? undefined : held.get(kind)?.get(id.slice(slash + 1))
-    if (!object) {
+    return kind !== undefined && object ? { kind, object } : null
+  }
+
+  function details(id: string): Details | null {
+    const found = lookUp(id)
+    if (!found) {
       return null
     }
+    const { kind, object } = found
     switch (kind) {
       case "TrainingPortal":
         return portalDetails(object)
@@ -468,6 +477,7 @@ export function createStore(): Store {
     },
     tree,
     details,
+    object: (id) => lookUp(id)?.object ?? null,
     listen: (next) => {
       listener = next
     },

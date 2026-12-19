@@ -1,10 +1,15 @@
 import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
+import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Details, SessionCount, Store } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
+import { yamlOf } from "./yaml.ts"
 
-/** The details pane's tabs. Events, Pods and YAML come later. */
-const TABS = [{ value: "status", label: "Status" }]
+/** The details pane's tabs. Events and Pods come later. */
+const TABS = [
+  { value: "status", label: "Status" },
+  { value: "yaml", label: "YAML" },
+]
 
 /** What a missing value shows. */
 const NONE = "–"
@@ -146,6 +151,8 @@ function layOut(fields: readonly Field[], columns: number) {
 export function createDetailsPane(store: Store): DetailsPane {
   let tab = "status"
   let offset = 0
+  /** The first row of the YAML in view. */
+  let yamlOffset = 0
   let hasFocus = false
   /** The node drawn last: another one starts at its first field, scrolled to the top. */
   let shownNode = ""
@@ -231,11 +238,43 @@ export function createDetailsPane(store: Store): DetailsPane {
     )
   }
 
+  function drawYaml(frame: Frame, area: Rect, object: KubeObject | null) {
+    const yaml = object ? yamlOf(object) : ""
+    const rows = (yaml.endsWith("\n") ? yaml.slice(0, -1) : yaml).split("\n")
+    ScrollArea.Root(
+      frame,
+      {
+        id: "yaml",
+        label: "YAML",
+        total: object ? rows.length : 1,
+        offset: yamlOffset,
+        onOffsetChange: (next) => {
+          yamlOffset = next
+        },
+      },
+      (root) =>
+        ScrollArea.Viewport(root, area, (viewport) => {
+          hasFocus = viewport.focused
+          const { x, y } = viewport.rect
+          if (!object) {
+            const hint = "Select a portal, an environment or a session to see its YAML."
+            text(frame, x, y, hint, frame.theme.muted, viewport.rect)
+            return
+          }
+          const first = viewport.api.offset()
+          for (let at = 0; at < viewport.rect.rows && first + at < rows.length; at++) {
+            text(frame, x, y + at, rows[first + at] ?? "", undefined, viewport.rect)
+          }
+        }),
+    )
+  }
+
   function draw(frame: Frame, rect: Rect, selected: string) {
     if (selected !== shownNode) {
       shownNode = selected
       highlighted = 0
       offset = 0
+      yamlOffset = 0
     }
     const details = store.details(selected)
     const title = details ? `${details.kind} ${details.name}` : "Details"
@@ -256,7 +295,12 @@ export function createDetailsPane(store: Store): DetailsPane {
       },
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
-    drawStatus(frame, { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }, details)
+    const below = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
+    if (tab === "yaml") {
+      drawYaml(frame, below, store.object(selected))
+    } else {
+      drawStatus(frame, below, details)
+    }
   }
 
   return {
