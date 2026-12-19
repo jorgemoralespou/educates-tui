@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, describe, mock, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario } from "../runner/scenario.ts"
+import { flush, playScenario, recordedFailure } from "../runner/scenario.ts"
 import { createStore, type Store } from "../store/store.ts"
 import { startSources } from "./sources.ts"
 
@@ -31,6 +31,19 @@ function stateOf(store: Store, kind: Kind) {
 async function tick(ms: number) {
   mock.timers.tick(ms)
   await flush()
+}
+
+/** Plays `healthy-install` on a mocked clock, up to the end of the lists. */
+async function healthy() {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+  const runner = createFakeRunner()
+  const scenario = playScenario(runner, "healthy-install")
+  const store = createStore()
+  startSources({ runner, context: scenario.context, store })
+  await flush()
+  const list = scenario.line(["get", PORTALS, "-o", "json"])
+  const watch = scenario.cue("watch.trainingportals")
+  return { runner, scenario, store, watch, lists: () => runner.started.filter((line) => line === list).length }
 }
 
 /**
@@ -95,5 +108,38 @@ describe("the watches", () => {
       assert.equal(attempts(), before + 1)
     }
     assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16000, 30000, 30000])
+  })
+
+  test("a watch that fails retries the same way, with a fresh list", async () => {
+    const { store, watch, lists } = await healthy()
+    const lost = recordedFailure("failing-watch", "watch.trainingportals")
+    await tick(10_000)
+    watch.fail(lost.stderr, lost.code)
+    await flush()
+    assert.deepEqual(stateOf(store, "TrainingPortal"), { state: "retrying", error: REFUSED, nextAttempt: 11_000 })
+
+    await tick(1000)
+    assert.equal(lists(), 2)
+    assert.deepEqual(stateOf(store, "TrainingPortal"), { state: "live" })
+  })
+
+  test("the backoff starts over once a watch has stayed up for a minute", async () => {
+    const { store, watch } = await healthy()
+    const lost = recordedFailure("failing-watch", "watch.trainingportals")
+    /** Fails the portal watch after it has been up `up` ms, and gives the wait before its retry. */
+    async function failAfter(up: number) {
+      await tick(up)
+      watch.fail(lost.stderr, lost.code)
+      await flush()
+      const state = stateOf(store, "TrainingPortal")
+      assert(state?.state === "retrying")
+      const wait = state.nextAttempt - Date.now()
+      await tick(wait)
+      return wait
+    }
+    assert.deepEqual(
+      [await failAfter(10_000), await failAfter(59_999), await failAfter(1000), await failAfter(60_000)],
+      [1000, 2000, 4000, 1000],
+    )
   })
 })

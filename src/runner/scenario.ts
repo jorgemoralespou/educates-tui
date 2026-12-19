@@ -72,6 +72,22 @@ export function kubectlLine(context: string, args: readonly string[]) {
   return ["kubectl", ...global, ...args].join(" ")
 }
 
+function readManifest(folder: URL) {
+  return JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")) as Manifest
+}
+
+/**
+ * How a command of a recorded scenario failed by itself: its stderr and exit code, to script on
+ * another command line.
+ */
+export function recordedFailure(name: string, id: string): { stderr: string; code: number } {
+  const command = readManifest(new URL(`${name}/`, FIXTURES)).commands.find((candidate) => candidate.id === id)
+  if (!command || command.exit.code === 0 || command.endedByCapture) {
+    throw new Error(`${name}: ${id} is not a recorded failure`)
+  }
+  return { stderr: command.exit.stderr, code: command.exit.code ?? 1 }
+}
+
 /** Waits until the work every settled process and promise has queued is done. */
 export async function flush() {
   for (let turn = 0; turn < 3; turn++) {
@@ -86,7 +102,7 @@ export async function flush() {
  */
 export function playScenario(runner: FakeRunner, name: string): Scenario {
   const folder = new URL(`${name}/`, FIXTURES)
-  const manifest = JSON.parse(readFileSync(new URL("manifest.json", folder), "utf8")) as Manifest
+  const manifest = readManifest(folder)
   const read = (command: RecordedCommand) => readFileSync(new URL(command.stdout, folder), "utf8")
   const lines = new Map<string, string>()
   const cues = new Map<string, Cue>()

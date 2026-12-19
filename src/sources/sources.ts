@@ -16,6 +16,8 @@ const RESOURCES: readonly { kind: Kind; resource: string }[] = [
 const FIRST_RETRY = 1000
 /** The longest wait between retries, and the wait between tries at a resource not installed. */
 const LONGEST_RETRY = 30_000
+/** How long a watch has to stay up for the backoff to start over. */
+const STEADY = 60_000
 
 export interface SourcesOptions {
   runner: ProcessRunner
@@ -106,8 +108,19 @@ export function startSources(options: SourcesOptions): Sources {
           store.applyEvent(kind, event)
         }
       })
-      kubectl(["get", resource, "--watch", "--output-watch-events", "-o", "json"], (chunk) => events.push(chunk))
+      const up = Date.now()
+      const watching = kubectl(["get", resource, "--watch", "--output-watch-events", "-o", "json"], (chunk) =>
+        events.push(chunk),
+      )
       store.applyWatchState(kind, { state: "live" })
+      const exit = await watching.exited
+      if (stopped || wasStopped(exit)) {
+        return
+      }
+      if (Date.now() - up >= STEADY) {
+        failures = 0
+      }
+      failed(exit)
     }
 
     store.applyWatchState(kind, { state: "starting" })
