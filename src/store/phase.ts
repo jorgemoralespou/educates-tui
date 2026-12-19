@@ -21,3 +21,15 @@ export function phaseGroup(phase: string | undefined): PhaseGroup {
       return "unknown"
   }
 }
+
+/** The group of a condition's status: ready when `True`, failed when `False`, otherwise unknown. */
+export function conditionGroup(status: string | undefined): PhaseGroup {
+  switch (status) {
+    case "True":
+      return "ready"
+    case "False":
+      return "failed"
+    default:
+      return "unknown"
+  }
+}

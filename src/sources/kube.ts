@@ -20,6 +20,15 @@ export interface OwnerReference {
   name?: string
 }
 
+/** A condition of an installer resource's status. */
+export interface Condition {
+  type?: string
+  status?: string
+  reason?: string
+  message?: string
+  lastTransitionTime?: string
+}
+
 export interface KubeObject {
   apiVersion?: string
   kind?: string
@@ -37,6 +46,8 @@ export interface KubeObject {
     workshops?: { name?: string }[]
     /** A session's id, which names its namespace, or the user an allocation gives a session to. */
     session?: { id?: string; user?: string }
+    /** EducatesClusterConfig's mode: `Managed` or `Inline`. */
+    mode?: string
   }
   status?: {
     educates?: {
@@ -47,6 +58,13 @@ export interface KubeObject {
       capacity?: number
       reserved?: number
     }
+    /** The phase of an installer resource, which keeps it outside `educates`. */
+    phase?: string
+    conditions?: Condition[]
+    /** The version a SecretsManager, SessionManager or LookupService installed. */
+    installedVersion?: string
+    /** EducatesClusterConfig's bundled charts' versions, by chart name. */
+    bundledChartVersions?: Record<string, string>
   }
 }
 

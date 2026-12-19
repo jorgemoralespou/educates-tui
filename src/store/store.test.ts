@@ -491,3 +491,136 @@ describe("the store's details", () => {
     assert.equal(store.details("Portals"), null)
   })
 })
+
+describe("the store's health", () => {
+  test("gives the four installer resources' phases, Ready groups, conditions and installed versions", async () => {
+    const { store } = await watching("healthy-install")
+    const { resources } = store.health()
+    assert.deepEqual(
+      resources.map((resource) => [
+        resource.kind,
+        resource.object?.metadata?.name,
+        resource.phase,
+        resource.group,
+        resource.installedVersion,
+      ]),
+      [
+        ["EducatesClusterConfig", "cluster", "Ready", "ready", undefined],
+        ["SecretsManager", "cluster", "Ready", "ready", "4.0.0-alpha.16"],
+        ["SessionManager", "cluster", "Ready", "ready", "4.0.0-alpha.16"],
+        ["LookupService", "cluster", "Ready", "ready", "4.0.0-alpha.16"],
+      ],
+    )
+    assert.deepEqual(resources[3]?.conditions, [
+      {
+        type: "ClusterConfigAvailable",
+        status: "True",
+        group: "ready",
+        reason: "ClusterConfigReady",
+        message: "EducatesClusterConfig 'cluster' is Ready",
+        lastTransitionTime: "2026-12-14T16:25:50Z",
+      },
+      {
+        type: "Deployed",
+        status: "True",
+        group: "ready",
+        reason: "ChartInstalled",
+        message: "lookup-service chart 4.0.0-alpha.16 installed in namespace educates",
+        lastTransitionTime: "2026-12-14T16:25:51Z",
+      },
+      {
+        type: "Ready",
+        status: "True",
+        group: "ready",
+        reason: "LookupServiceReady",
+        message: "lookup-service is installed and rolled out",
+        lastTransitionTime: "2026-12-16T09:48:18Z",
+      },
+    ])
+    assert.deepEqual(
+      resources.map((resource) => resource.conditions.length),
+      [6, 3, 8, 3],
+    )
+  })
+
+  test("gives EducatesClusterConfig's mode, its service conditions and its bundled chart versions", async () => {
+    const { store } = await watching("healthy-install")
+    const health = store.health()
+    assert.equal(health.mode, "Managed")
+    assert.deepEqual(
+      health.services.map((service) => [service.type, service.status, service.group, service.reason]),
+      [
+        ["CertificatesReady", "True", "ready", "CertificateIssued"],
+        ["IngressReady", "True", "ready", "BundledContourReady"],
+        // The cluster manages no DNS, so it reports no DNSReady.
+        ["DNSReady", undefined, "unknown", undefined],
+        ["PolicyEnforcementReady", "True", "ready", "BundledKyvernoReady"],
+      ],
+    )
+    assert.deepEqual(health.charts, [
+      { chart: "cert-manager", version: "v1.21.3" },
+      { chart: "contour", version: "0.9.0" },
+      { chart: "kyverno", version: "3.9.2" },
+    ])
+  })
+
+  test("give an installer resource the cluster doesn't hold no object, phase, conditions or version", async () => {
+    const runner = createFakeRunner()
+    const scenario = playScenario(runner, "healthy-install")
+    const lookups = "lookupservices.platform.educates.dev"
+    runner.on(scenario.line(["get", lookups, "-o", "json"])).returns('{"apiVersion": "v1", "items": [], "kind": "List"}\n')
+    const store = createStore()
+    startSources({ runner, context: scenario.context, store })
+    await flush()
+    assert.deepEqual(store.health().resources[3], {
+      kind: "LookupService",
+      object: undefined,
+      phase: undefined,
+      group: "unknown",
+      conditions: [],
+      installedVersion: undefined,
+    })
+    assert.equal(store.health().resources[2]?.phase, "Ready")
+  })
+
+  test("let an installer resource go when its watch deletes it", async () => {
+    const { scenario, store } = await watching("healthy-install")
+    const secrets = scenario.documents.find((document) => document.watch === "watch.secretsmanagers")
+    assert.ok(secrets)
+    scenario.print("watch.secretsmanagers", { ...secrets.value, type: "DELETED" })
+    assert.equal(store.health().resources[1]?.object, undefined)
+    assert.equal(store.health().resources[1]?.group, "unknown")
+  })
+
+  test("follow an installer condition that flips, with its reason, message and transition time", async () => {
+    const runner = createFakeRunner()
+    playScenario(runner, "healthy-install")
+    // The flip's recording has only the installer resources: the others come from the healthy one.
+    const flip = playScenario(runner, "installer-condition-flip")
+    const store = createStore()
+    startSources({ runner, context: flip.context, store })
+    await flush()
+    const lookup = () => store.health().resources[3]
+    const ready = () => lookup()?.conditions.find((condition) => condition.type === "Ready")
+    const flips = flip.documents.filter((document) => document.watch === "watch.lookupservices")
+    assert.equal(flips.length, 3)
+
+    flip.releaseThrough((document) => document === flips[1])
+    assert.equal(lookup()?.phase, "Installing")
+    assert.equal(lookup()?.group, "failed")
+    assert.deepEqual(ready(), {
+      type: "Ready",
+      status: "False",
+      group: "failed",
+      reason: "WaitingForDeployment",
+      message: "lookup-service Deployment has not rolled out yet",
+      lastTransitionTime: "2026-12-19T16:41:41Z",
+    })
+    assert.equal(store.health().resources[2]?.group, "ready", "the others stay ready")
+
+    flip.releaseThrough((document) => document === flips[2])
+    assert.equal(lookup()?.phase, "Ready")
+    assert.equal(lookup()?.group, "ready")
+    assert.equal(ready()?.lastTransitionTime, "2026-12-19T16:41:47Z")
+  })
+})
