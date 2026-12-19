@@ -117,6 +117,11 @@ export function startSources(options: SourcesOptions): Sources {
       if (stopped || wasStopped(exit)) {
         return
       }
+      if (exit.code === 0) {
+        // kubectl ended the watch, as when the server closes it: start over with a fresh list.
+        void attempt()
+        return
+      }
       if (Date.now() - up >= STEADY) {
         failures = 0
       }

@@ -142,4 +142,27 @@ describe("the watches", () => {
       [1000, 2000, 4000, 1000],
     )
   })
+
+  test("a watch kubectl ends cleanly starts over at once with a fresh list, and isn't a failure", async () => {
+    const { store, watch, lists } = await healthy()
+    const lost = recordedFailure("failing-watch", "watch.trainingportals")
+    watch.fail(lost.stderr, lost.code)
+    await flush()
+    await tick(1000)
+    const seen: string[] = []
+    store.listen(() => seen.push(stateOf(store, "TrainingPortal")?.state ?? ""))
+
+    watch.end()
+    await flush()
+    assert.equal(lists(), 3)
+    assert.ok(!seen.includes("retrying"), `the states seen: ${seen.join(", ")}`)
+    assert.deepEqual(stateOf(store, "TrainingPortal"), { state: "live" })
+
+    // The second failure, not the third: the clean end didn't count.
+    watch.fail(lost.stderr, lost.code)
+    await flush()
+    const state = stateOf(store, "TrainingPortal")
+    assert(state?.state === "retrying")
+    assert.equal(state.nextAttempt - Date.now(), 2000)
+  })
 })
