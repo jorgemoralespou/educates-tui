@@ -275,4 +275,21 @@ describe("the watches", () => {
     const { store } = await unreachable()
     assert.equal(store.install(), "unknown")
   })
+
+  test("stopping the sources cancels the retries they had waiting", async () => {
+    const { runner, sources, attempts } = await unreachable()
+    sources.stop()
+    await tick(60_000)
+    assert.equal(attempts(), 1)
+    assert.deepEqual(runner.running(), [])
+  })
+
+  test("a watch the runner stops, as on quitting, isn't retried", async () => {
+    const { runner, lists } = await healthy()
+    runner.stopAll()
+    await flush()
+    await tick(60_000)
+    assert.equal(lists(), 1)
+    assert.deepEqual(runner.running(), [])
+  })
 })
