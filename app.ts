@@ -14,7 +14,7 @@ if (launched.kind === "exit") {
   process.exit(launched.code)
 }
 
-const store = createStore()
+const store = createStore(launched.context)
 const app = runApp({
   ...createViewer({
     runner,

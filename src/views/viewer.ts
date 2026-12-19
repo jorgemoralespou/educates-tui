@@ -18,6 +18,7 @@ import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
+import { createStreamPane } from "./stream-pane.ts"
 import { drawStrip, STRIP } from "./strip.ts"
 
 export interface ViewerOptions {
@@ -136,6 +137,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   const tree = createPortalTree(options.store)
   const pods = createPodsTab(options)
   const details = createDetailsPane(options.store, pods)
+  const stream = createStreamPane(options.store)
   options.store.listen(() => options.redraw())
 
   /** Runs the action a key stands for; false when it has none here. */
@@ -210,13 +212,13 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   function view(frame: Frame) {
-    const [strip, explorer, stream, help] = split(frame.rect, "rows", [
+    const [strip, explorer, streamPane, help] = split(frame.rect, "rows", [
       1,
       { grow: 1 },
       { percent: 30, min: 6 },
       1,
     ])
-    if (!strip || !explorer || !stream || !help) {
+    if (!strip || !explorer || !streamPane || !help) {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
@@ -237,7 +239,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         details.draw(frame, detailsPane, stripSelected ? STRIP : tree.selected())
       }
     }
-    drawBox(frame.cells, stream, { title: "Activity", style: muted })
+    stream.draw(frame, streamPane)
     drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help(focusedScope())))
     drawFullHelp(frame)
   }

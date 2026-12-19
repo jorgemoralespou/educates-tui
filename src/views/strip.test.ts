@@ -187,8 +187,10 @@ describe("the strip", () => {
 
     app.press("tab")
     app.press("tab")
-    assert.equal(stripHighlighted(app), true, "Tab goes round from the details pane to the strip")
+    app.press("tab")
+    assert.equal(stripHighlighted(app), true, "Tab goes round from the stream to the strip")
     assert.equal(detailsTitle(app), "Health")
+    app.press("shift+tab")
     app.press("shift+tab")
     assert.equal(stripHighlighted(app), false)
     assert.equal(detailsTitle(app), "Health", "the details pane keeps the strip with the focus")
