@@ -731,6 +731,17 @@ export function createStore(launched = ""): Store {
   }
 
   /**
+   * The portal a session, or its allocation, belongs to: its environment's, or else the portal its
+   * own label names.
+   */
+  function sessionPortal(object: KubeObject) {
+    const labels = object.metadata?.labels
+    const environment = labels?.[ENVIRONMENT_LABEL]
+    const owner = environment === undefined ? undefined : objectNamed("WorkshopEnvironment", environment)
+    return owner ? portalOf(owner) : labels?.[PORTAL_LABEL]
+  }
+
+  /**
    * The ids of the nodes above an environment that names the portal `portal`: the portal's and
    * the Portals root's, or the group's.
    */
@@ -763,8 +774,7 @@ export function createStore(launched = ""): Store {
       case "WorkshopAllocation": {
         const session = kind === "WorkshopAllocation" ? (labels?.[SESSION_LABEL] ?? name) : name
         const environment = labels?.[ENVIRONMENT_LABEL]
-        const owner = environment === undefined ? undefined : objectNamed("WorkshopEnvironment", environment)
-        const portal = owner ? portalOf(owner) : labels?.[PORTAL_LABEL]
+        const portal = sessionPortal(object)
         return [
           nodeIdOf("WorkshopSession", session),
           ...(environment === undefined ? [] : [nodeIdOf("WorkshopEnvironment", environment)]),
@@ -1020,7 +1030,6 @@ export function createStore(launched = ""): Store {
     const phase = phaseOf(session)
     const educates = session.status?.educates
     const environment = session.metadata?.labels?.[ENVIRONMENT_LABEL]
-    const owner = environment === undefined ? undefined : objectNamed("WorkshopEnvironment", environment)
     // The allocation has its session's name.
     const allocation = objectNamed("WorkshopAllocation", name)
     return {
@@ -1031,7 +1040,7 @@ export function createStore(launched = ""): Store {
       message: educates?.message,
       url: educates?.url,
       environment,
-      portal: owner ? portalOf(owner) : session.metadata?.labels?.[PORTAL_LABEL],
+      portal: sessionPortal(session),
       workshop: session.spec?.workshop?.name,
       namespace: sessionNamespace(session),
       created: session.metadata?.creationTimestamp,
