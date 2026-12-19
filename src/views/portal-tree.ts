@@ -1,0 +1,175 @@
+import { type Frame, type Key, type Rect, type StyleInput, text, Tree, type TreeItem, widthOf } from "tui"
+import type { PhaseGroup } from "../store/phase.ts"
+import type { Store, Tree as StoreTree } from "../store/store.ts"
+import { phaseStyle } from "./phase-style.ts"
+
+/** The Portals root's id. Every other node's id is its kind and name, so the two never clash. */
+const ROOT = "Portals"
+
+/** What a row shows: a name in its phase group's colour, then muted details. */
+interface Shown {
+  name: string
+  group?: PhaseGroup
+  details: string
+}
+
+type TreePart = Parameters<Parameters<typeof Tree.Root>[2]>[0]
+
+export type Direction = "up" | "down" | "left" | "right"
+
+/** The explorer's tree, with the view state that keeps it in place while the store changes. */
+export interface PortalTree {
+  draw(frame: Frame, rect: Rect): void
+  /** Does what the arrow key `direction` does in the tree, for a key that stands for it. */
+  move(key: Key, direction: Direction): boolean
+  /** Whether the tree has the focus. */
+  focused(): boolean
+}
+
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`
+}
+
+/** The tree's items from the store's tree, what each row shows, and each node's parent. */
+function build(tree: StoreTree) {
+  const shown = new Map<string, Shown>([[ROOT, { name: "Portals", details: "" }]])
+  const parents = new Map<string, string>()
+  const portals = tree.portals.map((portal): TreeItem => {
+    shown.set(portal.id, {
+      name: portal.name,
+      group: portal.group,
+      details: plural(portal.environments.length, "environment"),
+    })
+    parents.set(portal.id, ROOT)
+    const environments = portal.environments.map((environment): TreeItem => {
+      const capacity = environment.capacity === undefined ? "–" : String(environment.capacity)
+      shown.set(environment.id, {
+        name: environment.name,
+        group: environment.group,
+        details:
+          `${environment.workshop}  ${environment.allocated} allocated · ${environment.available} available` +
+          ` · ${environment.starting} starting of ${capacity}`,
+      })
+      parents.set(environment.id, portal.id)
+      const sessions = environment.sessions.map((session): TreeItem => {
+        shown.set(session.id, { name: session.name, group: session.group, details: "" })
+        parents.set(session.id, environment.id)
+        return { value: session.id, label: session.name }
+      })
+      return { value: environment.id, label: environment.name, children: sessions }
+    })
+    return { value: portal.id, label: portal.name, children: environments }
+  })
+  const items: TreeItem[] = [{ value: ROOT, label: "Portals", children: portals }]
+  return { items, shown, parents }
+}
+
+/** A node's parents, the nearest first. */
+function ancestorsOf(id: string, parents: ReadonlyMap<string, string>) {
+  const ancestors: string[] = []
+  for (let parent = parents.get(id); parent !== undefined; parent = parents.get(parent)) {
+    ancestors.push(parent)
+  }
+  return ancestors
+}
+
+/** Draws one row as tui's own tree item does, with the name in its phase group's colour. */
+function drawRow(item: TreePart, shown: Shown | undefined) {
+  const row = item.api.row(item.value)
+  if (!row || !shown) {
+    return
+  }
+  const { expanded, collapsed } = item.glyphs
+  const gap = " ".repeat(item.spacing.gap)
+  // A click toggles a branch only on its marker, after the indent.
+  const marker = row.hasChildren
+    ? (row.expanded ? expanded : collapsed) + gap
+    : " ".repeat(Math.max(widthOf(expanded), widthOf(collapsed))) + gap
+  const { x, y, columns } = item.rect
+  const highlighted = item.api.current() === item.value
+  const styled = (input: StyleInput) => (highlighted ? item.style : item.frame.styles.style(input))
+  let at = text(item.frame, x, y, " ".repeat(row.depth * item.spacing.indent) + marker, item.style, item.rect)
+  at = text(item.frame, at, y, shown.name, shown.group ? styled(phaseStyle(item.theme, shown.group)) : item.style, item.rect)
+  if (shown.details !== "") {
+    at = text(item.frame, at, y, `  ${shown.details}`, styled(item.theme.muted), item.rect)
+  }
+  if (at < x + columns) {
+    text(item.frame, at, y, " ".repeat(x + columns - at), item.style, item.rect)
+  }
+}
+
+export function createPortalTree(store: Store): PortalTree {
+  let expanded: readonly string[] = [ROOT]
+  let highlighted = ROOT
+  /** The highlighted node's parents when it was last drawn: where the highlight goes if it goes. */
+  let ancestors: readonly string[] = []
+  /** The portals drawn before: a portal opens the first time it appears. */
+  const seen = new Set<string>()
+  let hasFocus = false
+  let navigate: (key: Key) => boolean = () => false
+
+  function draw(frame: Frame, rect: Rect) {
+    const tree = store.tree()
+    const { items, shown, parents } = build(tree)
+    const opened = tree.portals.filter((portal) => !seen.has(portal.id)).map((portal) => portal.id)
+    if (opened.length > 0) {
+      opened.forEach((id) => seen.add(id))
+      expanded = [...expanded, ...opened]
+    }
+    if (!shown.has(highlighted)) {
+      highlighted = ancestors.find((id) => shown.has(id)) ?? ROOT
+    }
+    ancestors = ancestorsOf(highlighted, parents)
+
+    Tree.Root(
+      frame,
+      {
+        id: "tree",
+        label: "Explorer",
+        items,
+        expanded,
+        onExpandedChange: (next) => {
+          expanded = [...next]
+        },
+        highlighted,
+        onHighlight: (value) => {
+          highlighted = value
+        },
+        // The selected node is the highlighted one: Enter and a click choose nothing else.
+        value: highlighted,
+        onValueChange: (value) => {
+          highlighted = value
+        },
+        // Letters are the app's keys, not a search of the tree.
+        typeahead: false,
+        autoFocus: true,
+        onFocus: () => {
+          hasFocus = true
+        },
+        onBlur: () => {
+          hasFocus = false
+        },
+      },
+      (root) => {
+        navigate = (key) => root.api.navigate(key)
+        Tree.Content(root, rect, (content) => {
+          const all = content.api.rows()
+          const offset = content.api.settle(content.rect.rows)
+          for (let row = 0; row < content.rect.rows && offset + row < all.length; row++) {
+            const entry = all[offset + row]
+            if (entry) {
+              const place = { x: content.rect.x, y: content.rect.y + row, columns: content.rect.columns, rows: 1 }
+              Tree.Item(content, place, (item) => drawRow(item, shown.get(item.value)), entry)
+            }
+          }
+        })
+      },
+    )
+  }
+
+  return {
+    draw,
+    move: (key, direction) => navigate({ ...key, name: direction, base: direction, text: "" }),
+    focused: () => hasFocus,
+  }
+}

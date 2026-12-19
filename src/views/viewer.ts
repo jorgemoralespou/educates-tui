@@ -15,21 +15,42 @@ import {
   widthOf,
 } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
+import type { Store } from "../store/store.ts"
+import { createPortalTree, type Direction } from "./portal-tree.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
   /** The kube context in view. */
   context: string
+  /** What the cluster holds: the views draw from its selectors. */
+  store: Store
   /** Ends the app, once every subprocess is stopped. */
   quit: () => void
+  /** Draws the app again: the store calls it on every change. */
+  redraw: () => void
 }
 
 /** The scope of the keys that work only while a dialog is open. */
 const DIALOG = "dialog"
+/** The scope of the keys that work while the tree has the focus. */
+const TREE = "tree"
+
+/** The tree's moves, by the action of the keys that stand for them. */
+const MOVES = new Map<string, Direction>([
+  ["up", "up"],
+  ["down", "down"],
+  ["expand", "right"],
+  ["collapse", "left"],
+])
 
 const keymap = createKeymap([
   { keys: "?", action: "help", description: "help" },
   { keys: ["q", "ctrl+c"], action: "quit", description: "quit" },
+  // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
+  { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
+  { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
+  { keys: ["right", "l"], action: "expand", description: "expand", scope: TREE },
+  { keys: ["left", "h"], action: "collapse", description: "collapse", scope: TREE },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
@@ -54,9 +75,15 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
 /** The app: what `runApp` or `createTestApp` runs. */
 export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
+  const tree = createPortalTree(options.store)
+  options.store.listen(() => options.redraw())
 
-  /** Runs an action; false when the key has none here. */
-  function act(action: string | null): boolean {
+  /** Runs the action a key stands for; false when it has none here. */
+  function act(action: string | null, key: Key): boolean {
+    const move = action === null ? undefined : MOVES.get(action)
+    if (move) {
+      return tree.move(key, move)
+    }
     if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
@@ -69,7 +96,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help(DIALOG))
+    const rows = helpRows(keymap.help([DIALOG, TREE]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -80,7 +107,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         open: helpOpen,
         onOpenChange: (open) => (helpOpen = open),
         // Escape is left to the dialog, which closes on it.
-        keys: (key: Key) => act(keymap.handle(key, DIALOG)),
+        keys: (key: Key) => act(keymap.handle(key, DIALOG), key),
       },
       (root) =>
         Dialog.Content(root, center(frame.rect, Math.min(width, frame.rect.columns - 2), rows.length + 2), (content) =>
@@ -103,7 +130,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
     const muted = frame.styles.style(frame.theme.muted)
     text(frame, strip.x + 1, strip.y, `context ${options.context}`)
-    drawBox(frame.cells, explorer, { title: "Explorer", style: muted })
+    tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
     drawBox(frame.cells, stream, { title: "Activity", style: muted })
     drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help()))
     drawFullHelp(frame)
@@ -111,7 +138,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   return {
     view,
-    keys: (key) => act(keymap.handle(key)),
+    keys: (key) => act(keymap.handle(key, tree.focused() ? TREE : undefined), key),
     // The terminal's own palette, through the default theme.
     theme: defaultTheme,
     // Clicks and the wheel, without a redraw for every move of the pointer.

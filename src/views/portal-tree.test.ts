@@ -1,0 +1,276 @@
+import assert from "node:assert/strict"
+import { describe, test } from "node:test"
+import { createTestApp } from "tui"
+import { createFakeRunner } from "../runner/fake-runner.ts"
+import { flush, playScenario, type RecordedDocument, type Scenario } from "../runner/scenario.ts"
+import { startSources } from "../sources/sources.ts"
+import { createStore } from "../store/store.ts"
+import { createViewer } from "./viewer.ts"
+
+type TestApp = ReturnType<typeof createTestApp>
+
+/** Runs the whole app on a recorded scenario, up to the end of the first lists. */
+async function open(name: string, size = { columns: 100, rows: 30 }) {
+  const runner = createFakeRunner()
+  const scenario = playScenario(runner, name)
+  const store = createStore()
+  let app: TestApp | undefined
+  const viewer = createViewer({
+    runner,
+    context: scenario.context,
+    store,
+    quit: () => {},
+    // runApp paints a redraw on the next turn, before the next key; the test app paints on a read.
+    redraw: () => {
+      app?.frame.redraw()
+      app?.settle()
+    },
+  })
+  app = createTestApp({ ...viewer, ...size })
+  const before = app.screen()
+  startSources({ runner, context: scenario.context, store })
+  await flush()
+  return { app, scenario, before }
+}
+
+/** The explorer's rows, inside its border. */
+function rows(app: TestApp) {
+  return app
+    .screen()
+    .map((line) => line.replace(/^│/, "").replace(/\s*│$/, ""))
+    .filter((_, y) => y >= 2)
+}
+
+/** The tree row the highlight is on, trimmed, or null. */
+function highlighted(app: TestApp) {
+  const screen = app.screen()
+  for (let y = 2; y < screen.length; y++) {
+    if (app.cell(1, y).inverse) {
+      return screen[y]?.replace(/^│/, "").replace(/│$/, "").trim() ?? ""
+    }
+  }
+  return null
+}
+
+/** Whether a row of the tree starts with `text`, after its indent. */
+function shows(app: TestApp, text: string) {
+  return rows(app).some((row) => row.trim().startsWith(text))
+}
+
+function first(scenario: Scenario, watch: string): RecordedDocument {
+  const document = scenario.documents.find((candidate) => candidate.watch === watch)
+  assert.ok(document, `the recording has a document of ${watch}`)
+  return document
+}
+
+/** The first recorded document of a watch, renamed and given another type and phase. */
+function madeFrom(scenario: Scenario, watch: string, changes: { name?: string; type?: string; phase?: string }) {
+  const { value } = first(scenario, watch)
+  return {
+    type: changes.type ?? "ADDED",
+    object: {
+      ...value.object,
+      metadata: { ...value.object.metadata, name: changes.name ?? value.object.metadata.name, resourceVersion: "1" },
+      status: changes.phase ? { educates: { ...value.object.status?.educates, phase: changes.phase } } : value.object.status,
+    },
+  }
+}
+
+describe("the Portals tree", () => {
+  test("redraws as the store changes, with no key pressed", async () => {
+    const { app, before } = await open("healthy-install")
+    assert.ok(!before.some((line) => line.includes("solo-io")), "nothing is listed before the lists end")
+    assert.ok(shows(app, "▾ solo-io"))
+  })
+
+  test("starts with the Portals root and its portals expanded and the environments collapsed", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    const tree = rows(app)
+    assert.match(tree[0] ?? "", /^▾ Portals$/)
+    assert.match(tree[1] ?? "", /^ {2}▾ solo-io\b/)
+    assert.match(tree[2] ?? "", /^ {6}solo-io-w01\b/, "an environment without sessions has no marker")
+    assert.match(tree[6] ?? "", /^ {4}▸ solo-io-w05\b/)
+    assert.match(tree[7] ?? "", /^ {6}solo-io-w06\b/, "the session is folded away")
+    assert.match(tree[12] ?? "", /^ {6}solo-io-w11\b/)
+  })
+
+  test("shows a portal's environments, and an environment's workshop and sessions against its capacity", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    assert.ok(shows(app, "▾ solo-io  11 environments"))
+    assert.ok(shows(app, "solo-io-w01  lab-a01-llm-consumption  0 allocated · 0 available · 0 starting of 5"))
+
+    scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
+    assert.ok(shows(app, "▸ solo-io-w05  lab-a01-kagent-getting-started  1 allocated · 0 available · 0 starting of 2"))
+  })
+
+  test("colours each name by its phase group", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    const groups: [string, string][] = [
+      ["solo-io-w05-ready", "Allocated"],
+      ["solo-io-w05-progress", "Allocating"],
+      ["solo-io-w05-idle", "Available"],
+      ["solo-io-w05-stopping", "Stopping"],
+      ["solo-io-w05-failed", "Failed"],
+      ["solo-io-w05-unknown", "Unknown"],
+    ]
+    for (const [name, phase] of groups) {
+      scenario.print("watch.workshopsessions", madeFrom(scenario, "watch.workshopsessions", { name, phase }))
+    }
+    scenario.print(
+      "watch.workshopenvironments",
+      madeFrom(scenario, "watch.workshopenvironments", { name: "solo-io-w00", phase: "Pending" }),
+    )
+    // Down to solo-io-w05, open it, and back to the top, so that no coloured row is highlighted.
+    for (const key of ["j", "j", "j", "j", "j", "j", "j", "l"]) {
+      app.press(key)
+    }
+    app.press("home")
+
+    const colour = (name: string) => {
+      const at = app.find(`${name} `) ?? app.find(name)
+      assert.ok(at, `${name} is drawn`)
+      const cell = app.cell(at.x, at.y)
+      return cell.dim ? "dim" : cell.fg
+    }
+    assert.equal(colour("solo-io-w01"), 2, "Running is ready")
+    assert.equal(colour("solo-io-w00"), 3, "Pending is progressing")
+    assert.equal(colour("solo-io-w05-ready"), 2)
+    assert.equal(colour("solo-io-w05-progress"), 3)
+    assert.equal(colour("solo-io-w05-idle"), 4)
+    assert.equal(colour("solo-io-w05-stopping"), 6)
+    assert.equal(colour("solo-io-w05-failed"), 1)
+    assert.equal(colour("solo-io-w05-unknown"), "dim")
+    const portal = app.find("solo-io ")
+    assert.ok(portal)
+    assert.equal(app.cell(portal.x, portal.y).fg, 2, "a Running portal is ready")
+    assert.ok(app.cell(portal.x + "solo-io  ".length, portal.y).dim, "what follows a name is muted")
+  })
+
+  test("moves with the arrows and hjkl, expanding with right or l and collapsing with left or h", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    assert.equal(highlighted(app), "▾ Portals")
+    app.press("j")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
+    app.press("down")
+    assert.match(highlighted(app) ?? "", /^solo-io-w01 /)
+    app.press("k")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
+    app.press("h")
+    assert.match(highlighted(app) ?? "", /^▸ solo-io /)
+    assert.ok(!shows(app, "solo-io-w01"), "h collapses the portal")
+    app.press("l")
+    assert.ok(shows(app, "solo-io-w01"), "l expands it")
+    app.press("left")
+    assert.ok(!shows(app, "solo-io-w01"), "left collapses it")
+    app.press("right")
+    assert.ok(shows(app, "solo-io-w01"), "right expands it")
+    app.press("up")
+    assert.equal(highlighted(app), "▾ Portals")
+
+    for (const key of ["j", "j", "j", "j", "j", "j"]) {
+      app.press(key)
+    }
+    assert.match(highlighted(app) ?? "", /^▸ solo-io-w05 /)
+    app.press("l")
+    assert.ok(shows(app, "solo-io-w05-7ctf"), "l expands the environment")
+    app.press("l")
+    assert.equal(highlighted(app), "solo-io-w05-7ctf", "l on an expanded node moves to its first child")
+    app.press("h")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io-w05 /, "h on a leaf moves to its parent")
+    app.press("h")
+    assert.ok(!shows(app, "solo-io-w05-7ctf"), "h collapses the environment")
+  })
+
+  test("selects a node on a click", async () => {
+    const { app } = await open("healthy-install")
+    const at = app.find("solo-io-w03")
+    assert.ok(at)
+    app.click(at.x + 2, at.y)
+    assert.match(highlighted(app) ?? "", /^solo-io-w03 /)
+    app.press("j")
+    assert.match(highlighted(app) ?? "", /^solo-io-w04 /)
+  })
+
+  test("scrolls with the wheel, leaving the highlight where it is", async () => {
+    const { app } = await open("healthy-install", { columns: 100, rows: 14 })
+    assert.match(rows(app)[0] ?? "", /^▾ Portals/)
+    app.wheel(10, 3, "down")
+    assert.match(rows(app)[0] ?? "", /^ {6}solo-io-w02\b/)
+    assert.equal(highlighted(app), null, "the highlighted root is scrolled out of view")
+    app.press("j")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
+  })
+
+  test("keeps expansion and selection through changes", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "up", "up"]) {
+      app.press(key)
+    }
+    assert.match(highlighted(app) ?? "", /^solo-io-w03 /)
+    assert.ok(shows(app, "solo-io-w05-7ctf"))
+
+    scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
+    scenario.print(
+      "watch.workshopenvironments",
+      madeFrom(scenario, "watch.workshopenvironments", { name: "solo-io-w00" }),
+    )
+    assert.match(highlighted(app) ?? "", /^solo-io-w03 /)
+    assert.ok(shows(app, "solo-io-w05-7ctf"), "the environment stays expanded")
+    assert.ok(shows(app, "solo-io-w00"))
+
+    app.press("home")
+    app.press("j")
+    app.press("h")
+    scenario.print(
+      "watch.workshopenvironments",
+      madeFrom(scenario, "watch.workshopenvironments", { name: "solo-io-w12" }),
+    )
+    assert.match(highlighted(app) ?? "", /^▸ solo-io /)
+    assert.ok(!shows(app, "solo-io-w12"), "the portal stays collapsed")
+  })
+
+  test("moves the selection to a deleted session's environment", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+      app.press(key)
+    }
+    assert.equal(highlighted(app), "solo-io-w05-7ctf")
+
+    scenario.release()
+    assert.match(highlighted(app) ?? "", /^solo-io-w05 /)
+    assert.ok(!shows(app, "solo-io-w05-7ctf"))
+  })
+
+  test("moves the selection to a deleted environment's portal, and a deleted portal's root", async () => {
+    const { app, scenario } = await open("healthy-install")
+    for (const key of ["j", "j", "j"]) {
+      app.press(key)
+    }
+    assert.match(highlighted(app) ?? "", /^solo-io-w02 /)
+
+    scenario.print(
+      "watch.workshopenvironments",
+      madeFrom(scenario, "watch.workshopenvironments", { name: "solo-io-w02", type: "DELETED" }),
+    )
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
+
+    scenario.print("watch.trainingportals", madeFrom(scenario, "watch.trainingportals", { type: "DELETED" }))
+    assert.equal(highlighted(app), "Portals")
+  })
+
+  test("lists the tree's keys in the full help", async () => {
+    const { app } = await open("healthy-install")
+    app.press("?")
+    const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
+    for (const row of ["up, k", "down, j", "right, l", "left, h"]) {
+      assert.ok(
+        lines.some((line) => line.includes(row)),
+        `the help lists "${row}"`,
+      )
+    }
+  })
+})

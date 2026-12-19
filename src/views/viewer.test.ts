@@ -3,6 +3,7 @@ import { describe, test } from "node:test"
 import { createTestApp, runApp } from "tui"
 import { launch } from "../launch.ts"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
+import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
 
 /** A runner whose kubeconfig has two contexts, the first of them current. */
@@ -18,7 +19,13 @@ async function open(argv: string[], runner = kubeconfig(), size = { columns: 100
   const launched = await launch(argv, runner)
   assert(launched.kind === "view")
   let quits = 0
-  const viewer = createViewer({ runner, context: launched.context, quit: () => quits++ })
+  const viewer = createViewer({
+    runner,
+    context: launched.context,
+    store: createStore(),
+    quit: () => quits++,
+    redraw: () => {},
+  })
   const app = createTestApp({ ...viewer, ...size })
   return { app, runner, quits: () => quits }
 }
@@ -97,7 +104,13 @@ describe("the viewer", () => {
     assert(launched.kind === "view")
     let written = ""
     const app = runApp({
-      ...createViewer({ runner: createFakeRunner(), context: launched.context, quit: () => {} }),
+      ...createViewer({
+        runner: createFakeRunner(),
+        context: launched.context,
+        store: createStore(),
+        quit: () => {},
+        redraw: () => {},
+      }),
       output: { isTTY: true, columns: 80, rows: 24, write: (bytes) => (written += String(bytes)) },
       input: { on: () => {}, resume: () => {}, pause: () => {} },
     })
