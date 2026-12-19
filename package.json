@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tui build",
     "check": "tui check",
-    "start": "tui run"
+    "start": "tui run",
+    "capture-fixtures": "node scripts/capture-fixtures.ts"
   },
   "engines": {
     "node": ">=24"
