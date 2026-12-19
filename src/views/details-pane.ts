@@ -88,31 +88,25 @@ function phaseField(theme: Theme, details: { phase: string | undefined; group: P
   return { label: "Phase", value: shown(details.phase), style: phaseStyle(theme, details.group) }
 }
 
+function messageField(details: { message: string | undefined }): Field {
+  return { label: "Message", value: shown(details.message) }
+}
+
 /** A list of names, one a line, or "–" when there are none. */
 function names(values: readonly string[]) {
   return values.length > 0 ? values.join("\n") : NONE
 }
 
-/** The Status fields of a node, by its kind. */
+/**
+ * The Status fields of a node, by its kind. Each case reads the details it narrows to one kind:
+ * natively, only a single kind's case narrows the union.
+ */
 function statusFields(theme: Theme, details: Details): Field[] {
-  if (details.kind === "Workshop") {
-    // A workshop has no phase and no message.
-    return [
-      { label: "Title", value: shown(details.title) },
-      { label: "Difficulty", value: shown(details.difficulty) },
-      { label: "Duration", value: shown(details.duration) },
-      { label: "URL", value: shown(details.url) },
-      { label: "Portals", value: names(details.portals) },
-      { label: "Environments", value: names(details.environments) },
-    ]
-  }
-  const phase = phaseField(theme, details)
-  const message = { label: "Message", value: shown(details.message) }
   switch (details.kind) {
     case "TrainingPortal":
       return [
-        phase,
-        message,
+        phaseField(theme, details),
+        messageField(details),
         { label: "URL", value: shown(details.url) },
         { label: "Namespace", value: shown(details.namespace) },
         { label: "Workshops", value: names(details.workshops) },
@@ -121,8 +115,8 @@ function statusFields(theme: Theme, details: Details): Field[] {
       ]
     case "WorkshopEnvironment":
       return [
-        phase,
-        message,
+        phaseField(theme, details),
+        messageField(details),
         { label: "Workshop", value: shown(details.workshop) },
         { label: "Portal", value: shown(details.portal) },
         { label: "Namespace", value: details.namespace },
@@ -133,8 +127,8 @@ function statusFields(theme: Theme, details: Details): Field[] {
     case "WorkshopSession": {
       const allocation = details.allocation
       const fields: Field[] = [
-        phase,
-        message,
+        phaseField(theme, details),
+        messageField(details),
         { label: "URL", value: shown(details.url) },
         { label: "Environment", value: shown(details.environment) },
         { label: "Portal", value: shown(details.portal) },
@@ -151,6 +145,16 @@ function statusFields(theme: Theme, details: Details): Field[] {
       }
       return fields
     }
+    case "Workshop":
+      // A workshop has no phase and no message.
+      return [
+        { label: "Title", value: shown(details.title) },
+        { label: "Difficulty", value: shown(details.difficulty) },
+        { label: "Duration", value: shown(details.duration) },
+        { label: "URL", value: shown(details.url) },
+        { label: "Portals", value: names(details.portals) },
+        { label: "Environments", value: names(details.environments) },
+      ]
   }
 }
 
