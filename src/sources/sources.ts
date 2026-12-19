@@ -37,6 +37,11 @@ export interface SourcesOptions {
 export interface Sources {
   /** Stops every list and watch, and starts no more. */
   stop(): void
+  /**
+   * Moves to the context `context`: stops every list and watch on the one in view, resets the
+   * store for `context`, and then starts them all again there.
+   */
+  switchTo(context: string): void
 }
 
 /** What a kept watch does with what kubectl prints, and where it says how it stands. */
@@ -87,8 +92,15 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
   const timers = new Set<ReturnType<typeof setTimeout>>()
   let stopped = false
 
-  function kubectl(args: readonly string[], onStdout?: (chunk: string) => void) {
-    const handle = runner.start("kubectl", ["--context", context, ...args], { onStdout })
+  function kubectl(args: readonly string[], onStdout: (chunk: string) => void) {
+    // What kubectl still prints once it is stopped is not taken in.
+    const handle = runner.start("kubectl", ["--context", context, ...args], {
+      onStdout: (chunk) => {
+        if (!stopped) {
+          onStdout(chunk)
+        }
+      },
+    })
     handles.add(handle)
     void handle.exited.then(() => handles.delete(handle))
     return handle
@@ -175,8 +187,8 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
   }
 }
 
-/** Lists, then watches, each resource on the context in view, into the store, and keeps each watched. */
-export function startSources(options: SourcesOptions): Sources {
+/** Lists, then watches, each resource on `options.context`, into the store, and keeps each watched. */
+function watchContext(options: SourcesOptions): Watches {
   const { runner, context, store } = options
   const watches = createWatches(runner, context)
   for (const { kind, resource } of RESOURCES) {
@@ -196,5 +208,19 @@ export function startSources(options: SourcesOptions): Sources {
       state: (state) => store.applyWatchState(kind, state),
     })
   }
-  return { stop: () => watches.stop() }
+  return watches
+}
+
+/** Lists, then watches, each resource on the context in view, into the store, and keeps each watched. */
+export function startSources(options: SourcesOptions): Sources {
+  const { runner, store } = options
+  let watches = watchContext(options)
+  return {
+    stop: () => watches.stop(),
+    switchTo: (context) => {
+      watches.stop()
+      store.reset(context)
+      watches = watchContext({ runner, context, store })
+    },
+  }
 }
