@@ -8,6 +8,7 @@ import {
   type WatchEvent,
 } from "../sources/kube.ts"
 import type { PodScope } from "../sources/pods.ts"
+import { NONE } from "../words.ts"
 import { withoutInlineSecrets } from "./inline-secrets.ts"
 import { conditionGroup, type PhaseGroup, phaseGroup } from "./phase.ts"
 
@@ -466,9 +467,6 @@ interface Applied {
   before: KubeObject | undefined
   after: KubeObject | undefined
 }
-
-/** What a missing phase shows. */
-const NONE = "–"
 
 /** The kind of an installer resource, or undefined for a kind that isn't one. */
 function installerKind(kind: EducatesKind): InstallerKind | undefined {

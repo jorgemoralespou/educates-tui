@@ -8,6 +8,7 @@ import {
   WITHOUT_PORTAL,
   WORKSHOPS_ROOT,
 } from "../store/store.ts"
+import { NONE } from "../words.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** What the tree calls a node that isn't a resource: a root, or the group. Any other id is its own name. */
@@ -56,7 +57,7 @@ function plural(count: number, noun: string) {
  * stays short: "1 allocated · 2 available of 5", or "0 of 5".
  */
 function load(environment: EnvironmentNode) {
-  const capacity = environment.capacity === undefined ? "–" : String(environment.capacity)
+  const capacity = environment.capacity === undefined ? NONE : String(environment.capacity)
   const counts = [
     [environment.allocated, "allocated"],
     [environment.available, "available"],

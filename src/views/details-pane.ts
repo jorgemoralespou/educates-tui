@@ -3,6 +3,7 @@ import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Health, InstallerCondition, InstallerStatus, NodeDetails, SessionCount, Store } from "../store/store.ts"
+import { NONE } from "../words.ts"
 import { age } from "./age.ts"
 import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
@@ -40,9 +41,6 @@ const STRIP_TABS = STATUS_AND_YAML
  * focus stays in the pane when one of them opens in place of the other.
  */
 const BODY = "details-body"
-
-/** What a missing value shows. */
-export const NONE = "–"
 
 /** One field of a Status: its label, and its value, which a copy takes whole. */
 export interface StatusField {

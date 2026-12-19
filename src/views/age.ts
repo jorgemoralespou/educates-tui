@@ -1,8 +1,10 @@
+import { NONE } from "../words.ts"
+
 /** How long ago `created` was, in its largest whole unit, as kubectl's age column gives it, or "–". */
 export function age(created: string | undefined) {
   const elapsed = created === undefined ? Number.NaN : Date.now() - Date.parse(created)
   if (Number.isNaN(elapsed)) {
-    return "–"
+    return NONE
   }
   const seconds = Math.max(0, Math.floor(elapsed / 1000))
   if (seconds < 60) {

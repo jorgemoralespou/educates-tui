@@ -1,5 +1,6 @@
 import { definePrimitive, type Frame, type Rect, type StyleInput, type Theme, text, truncate, widthOf } from "tui"
 import { HEALTH, type Health, type Store } from "../store/store.ts"
+import { NONE } from "../words.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** The strip's node id, which the stream's installer entries relate to. */
@@ -15,9 +16,6 @@ const Strip = definePrimitive({
   api: () => ({}),
   slots: (slot, Root) => ({ Root, Content: slot("content", { focusable: true }) }),
 })
-
-/** What a missing value shows. */
-const NONE = "–"
 
 /** The strip's short names of EducatesClusterConfig's service conditions and of the platform's components. */
 const NAMES = new Map<string, string>([

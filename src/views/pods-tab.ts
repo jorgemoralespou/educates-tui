@@ -1,6 +1,7 @@
 import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
+import { NONE } from "../words.ts"
 import { age } from "./age.ts"
 import { phaseStyle } from "./phase-style.ts"
 
@@ -38,7 +39,7 @@ function keyOf(scopes: readonly PodScope[]) {
 function cellsOf(pod: PodSummary) {
   return [
     pod.name,
-    pod.phase ?? "–",
+    pod.phase ?? NONE,
     `${pod.ready}/${pod.containers}`,
     String(pod.restarts),
     age(pod.created),
