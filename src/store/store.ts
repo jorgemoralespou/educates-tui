@@ -159,7 +159,7 @@ export interface WorkshopDetails {
 }
 
 /** The details a node of each kind has, told apart by its kind. */
-export type Details = PortalDetails | EnvironmentDetails | SessionDetails | WorkshopDetails
+export type NodeDetails = PortalDetails | EnvironmentDetails | SessionDetails | WorkshopDetails
 
 /** The kinds of the installer resources, which the health strip shows. */
 export type InstallerKind = "EducatesClusterConfig" | "SecretsManager" | "SessionManager" | "LookupService"
@@ -306,7 +306,7 @@ export interface Store {
   /** The tree of portals, environments and sessions. */
   tree(): ResourceTree
   /** The details of the node `id` names, by its kind and name, or null when it holds none. */
-  details(id: string): Details | null
+  details(id: string): NodeDetails | null
   /** The object the node `id` names, whole, as the watches last reported it, or null when it holds none. */
   object(id: string): KubeObject | null
   /**
@@ -1079,7 +1079,7 @@ export function createStore(launched = ""): Store {
     return kind !== undefined && object ? { kind, object } : null
   }
 
-  function details(id: string): Details | null {
+  function details(id: string): NodeDetails | null {
     const found = lookUp(id)
     if (!found) {
       return null

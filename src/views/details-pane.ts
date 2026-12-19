@@ -2,7 +2,7 @@ import { drawBox, type Frame, type Key, type Rect, ScrollArea, type StyleInput, 
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
-import type { Details, Health, InstallerCondition, InstallerStatus, SessionCount, Store } from "../store/store.ts"
+import type { Health, InstallerCondition, InstallerStatus, NodeDetails, SessionCount, Store } from "../store/store.ts"
 import { age } from "./age.ts"
 import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
@@ -25,7 +25,7 @@ const STATUS_AND_YAML = TABS.filter((candidate) => candidate.value === "status" 
  * The tabs a node has: every tab on a portal, an environment or a session, Status and YAML on a
  * workshop, which has no Events tab and no pods, and only Status on a node without details.
  */
-function tabsOf(details: Details | null) {
+function tabsOf(details: NodeDetails | null) {
   if (!details) {
     return TABS.filter((candidate) => candidate.value === "status")
   }
@@ -185,7 +185,7 @@ function names(values: readonly string[]) {
  * The Status fields of a node, by its kind. Each case reads the details it narrows to one kind:
  * natively, only a single kind's case narrows the union.
  */
-function statusFields(theme: Theme, details: Details): Field[] {
+function statusFields(theme: Theme, details: NodeDetails): Field[] {
   switch (details.kind) {
     case "TrainingPortal":
       return [
