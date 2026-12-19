@@ -235,15 +235,18 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   /**
-   * Shows what an action says once it is done. A command that can't start says nothing more: the
-   * error may name what it was given.
+   * Shows what an action says once it is done, unless the context has changed since. A command
+   * that can't start says nothing more: the error may name what it was given.
    */
   function report(done: Promise<string>) {
+    const started = actions
     void done
       .catch(() => "Couldn't start the command.")
       .then((said) => {
-        message = said
-        options.redraw()
+        if (actions === started) {
+          message = said
+          options.redraw()
+        }
       })
   }
 
@@ -329,6 +332,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
     // The Pods tab's watches stop as the sources' do, before any starts on `next`.
     pods.end()
+    // So does every other command on the one in view: a Secret read for a copy, the clipboard, an open.
+    options.runner.stopAll()
     context = next
     tree = createPortalTree(options.store)
     pods = createPodsTab({ runner: options.runner, context, redraw: options.redraw })

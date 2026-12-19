@@ -281,6 +281,30 @@ describe("the context picker", () => {
     )
   })
 
+  test("stops every command still running on the old context, so a copy of its admin password copies nothing", async () => {
+    const opened = await open()
+    const { app, runner, old } = opened
+    const read = old.line(["get", "secret", "training-portal-admin-credentials", "-n", "solo-io-ui", "-o", "json"])
+    const secret = runner.on(read).cue()
+    runner.on("pbcopy").returns("")
+    // The admin password, the last field of the solo-io portal's Status, read while the switch comes.
+    press(app, "j", "tab", "end", "y")
+    await flush()
+    assert.ok(running(runner).includes(read), "the Secret read is in flight")
+
+    await switchToSolo(opened)
+    if (running(runner).includes(read)) {
+      const fixture = new URL("../../test/fixtures/hand-made/training-portal-admin-credentials.json", import.meta.url)
+      secret.print(readFileSync(fixture, "utf8"))
+      secret.end()
+    }
+    await flush()
+    assert.ok(runner.stopped.includes(read), "the switch stops the Secret read")
+    assert.deepEqual(runner.stdin, [], "nothing is copied")
+    const help = app.screen().at(-1) ?? ""
+    assert.ok(!help.includes("admin password"), `the help line says nothing of the old context's copy: ${help}`)
+  })
+
   test("the stream starts over, the tree as it starts, and the new context's summary line follows", async () => {
     const opened = await open()
     const { app, runner, next } = opened

@@ -98,7 +98,8 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
       "-o",
       "json",
     ])
-    if (read.code !== 0) {
+    // A read stopped by a context switch copies nothing, however far it got.
+    if (read.code !== 0 || read.stopped) {
       return null
     }
     try {
