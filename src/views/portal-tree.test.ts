@@ -9,8 +9,8 @@ import { createViewer } from "./viewer.ts"
 
 type TestApp = ReturnType<typeof createTestApp>
 
-/** Runs the whole app on a recorded scenario, up to the end of the first lists. */
-async function open(name: string, size = { columns: 100, rows: 30 }) {
+/** Runs the whole app on a recorded scenario, up to the end of the first lists, wide enough for whole rows. */
+async function open(name: string, size = { columns: 180, rows: 30 }) {
   const runner = createFakeRunner()
   const scenario = playScenario(runner, name)
   const store = createStore()
@@ -33,20 +33,19 @@ async function open(name: string, size = { columns: 100, rows: 30 }) {
   return { app, scenario, before }
 }
 
-/** The explorer's rows, inside its border. */
+/** The explorer's rows, inside its border, which ends at the corner on its top row. */
 function rows(app: TestApp) {
-  return app
-    .screen()
-    .map((line) => line.replace(/^│/, "").replace(/\s*│$/, ""))
-    .filter((_, y) => y >= 2)
+  const screen = app.screen()
+  const border = (screen[1] ?? "").indexOf("╮")
+  return screen.map((line) => line.slice(1, border).trimEnd()).filter((_, y) => y >= 2)
 }
 
 /** The tree row the highlight is on, trimmed, or null. */
 function highlighted(app: TestApp) {
-  const screen = app.screen()
-  for (let y = 2; y < screen.length; y++) {
+  const tree = rows(app)
+  for (let y = 2; y < tree.length + 2; y++) {
     if (app.cell(1, y).inverse) {
-      return screen[y]?.replace(/^│/, "").replace(/│$/, "").trim() ?? ""
+      return tree[y - 2]?.trim() ?? ""
     }
   }
   return null
@@ -95,13 +94,28 @@ describe("the Portals tree", () => {
     assert.match(tree[12] ?? "", /^ {6}solo-io-w11\b/)
   })
 
-  test("shows a portal's environments, and an environment's workshop and sessions against its capacity", async () => {
+  test("shows a portal's environments, and an environment's sessions against its capacity and its workshop", async () => {
     const { app, scenario } = await open("session-lifecycle")
     assert.ok(shows(app, "▾ solo-io  11 environments"))
-    assert.ok(shows(app, "solo-io-w01  lab-a01-llm-consumption  0 allocated · 0 available · 0 starting of 5"))
+    assert.ok(shows(app, "solo-io-w01  0 of 5  lab-a01-llm-consumption"))
 
     scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
-    assert.ok(shows(app, "▸ solo-io-w05  lab-a01-kagent-getting-started  1 allocated · 0 available · 0 starting of 2"))
+    assert.ok(shows(app, "▸ solo-io-w05  1 allocated of 2  lab-a01-kagent-getting-started"))
+
+    for (const [name, phase] of [
+      ["solo-io-w05-a", "Available"],
+      ["solo-io-w05-b", "Allocating"],
+    ]) {
+      scenario.print("watch.workshopsessions", madeFrom(scenario, "watch.workshopsessions", { name, phase }))
+    }
+    assert.ok(shows(app, "▸ solo-io-w05  1 allocated · 1 available · 1 starting of 2  lab-a"))
+  })
+
+  test("cuts a row that doesn't fit the tree pane with an ellipsis", async () => {
+    const { app } = await open("healthy-install", { columns: 100, rows: 30 })
+    const row = rows(app).find((line) => line.trim().startsWith("solo-io-w11 "))
+    // The pane is 40 of the screen's 100 columns, 38 inside its border.
+    assert.equal(row, "      solo-io-w11  0 of 2  lab-c02-de…")
   })
 
   test("colours each name by its phase group", async () => {
@@ -194,7 +208,7 @@ describe("the Portals tree", () => {
   })
 
   test("scrolls with the wheel, leaving the highlight where it is", async () => {
-    const { app } = await open("healthy-install", { columns: 100, rows: 14 })
+    const { app } = await open("healthy-install", { columns: 180, rows: 14 })
     assert.match(rows(app)[0] ?? "", /^▾ Portals/)
     app.wheel(10, 3, "down")
     assert.match(rows(app)[0] ?? "", /^ {6}solo-io-w02\b/)

@@ -1,6 +1,6 @@
-import { type Frame, type Key, type Rect, type StyleInput, text, Tree, type TreeItem, widthOf } from "tui"
+import { type Frame, type Key, type Rect, type StyleInput, text, Tree, type TreeItem, truncate, widthOf } from "tui"
 import type { PhaseGroup } from "../store/phase.ts"
-import type { Store, Tree as StoreTree } from "../store/store.ts"
+import type { EnvironmentNode, Store, Tree as StoreTree } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** The Portals root's id. Every other node's id is its kind and name, so the two never clash. */
@@ -24,10 +24,27 @@ export interface PortalTree {
   move(key: Key, direction: Direction): boolean
   /** Whether the tree has the focus. */
   focused(): boolean
+  /** The id of the node the highlight is on: the selected node. */
+  selected(): string
 }
 
 function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`
+}
+
+/**
+ * An environment's sessions against its capacity, leaving out the counts that are 0 so the row
+ * stays short: "1 allocated · 2 available of 5", or "0 of 5".
+ */
+function load(environment: EnvironmentNode) {
+  const capacity = environment.capacity === undefined ? "–" : String(environment.capacity)
+  const counts = [
+    [environment.allocated, "allocated"],
+    [environment.available, "available"],
+    [environment.starting, "starting"],
+  ] as const
+  const shown = counts.filter(([count]) => count > 0).map(([count, noun]) => `${count} ${noun}`)
+  return `${shown.length > 0 ? shown.join(" · ") : "0"} of ${capacity}`
 }
 
 /** The tree's items from the store's tree, what each row shows, and each node's parent. */
@@ -42,13 +59,10 @@ function build(tree: StoreTree) {
     })
     parents.set(portal.id, ROOT)
     const environments = portal.environments.map((environment): TreeItem => {
-      const capacity = environment.capacity === undefined ? "–" : String(environment.capacity)
       shown.set(environment.id, {
         name: environment.name,
         group: environment.group,
-        details:
-          `${environment.workshop}  ${environment.allocated} allocated · ${environment.available} available` +
-          ` · ${environment.starting} starting of ${capacity}`,
+        details: `${load(environment)}  ${environment.workshop}`,
       })
       parents.set(environment.id, portal.id)
       const sessions = environment.sessions.map((session): TreeItem => {
@@ -91,7 +105,9 @@ function drawRow(item: TreePart, shown: Shown | undefined) {
   let at = text(item.frame, x, y, " ".repeat(row.depth * item.spacing.indent) + marker, item.style, item.rect)
   at = text(item.frame, at, y, shown.name, shown.group ? styled(phaseStyle(item.theme, shown.group)) : item.style, item.rect)
   if (shown.details !== "") {
-    at = text(item.frame, at, y, `  ${shown.details}`, styled(item.theme.muted), item.rect)
+    // What follows the name is cut with an ellipsis where the pane ends.
+    const details = truncate(`  ${shown.details}`, Math.max(0, x + columns - at))
+    at = text(item.frame, at, y, details, styled(item.theme.muted), item.rect)
   }
   if (at < x + columns) {
     text(item.frame, at, y, " ".repeat(x + columns - at), item.style, item.rect)
@@ -171,5 +187,6 @@ export function createPortalTree(store: Store): PortalTree {
     draw,
     move: (key, direction) => navigate({ ...key, name: direction, base: direction, text: "" }),
     focused: () => hasFocus,
+    selected: () => highlighted,
   }
 }

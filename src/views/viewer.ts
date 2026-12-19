@@ -16,6 +16,7 @@ import {
 } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
+import { createDetailsPane } from "./details-pane.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
 
 export interface ViewerOptions {
@@ -45,6 +46,7 @@ const MOVES = new Map<string, Direction>([
 
 const keymap = createKeymap([
   { keys: "?", action: "help", description: "help" },
+  { keys: "1", action: "status", description: "Status tab" },
   { keys: ["q", "ctrl+c"], action: "quit", description: "quit" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
@@ -76,6 +78,7 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
 export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
   const tree = createPortalTree(options.store)
+  const details = createDetailsPane(options.store)
   options.store.listen(() => options.redraw())
 
   /** Runs the action a key stands for; false when it has none here. */
@@ -83,6 +86,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     const move = action === null ? undefined : MOVES.get(action)
     if (move) {
       return tree.move(key, move)
+    }
+    if (action === "status") {
+      return details.open("status")
     }
     if (action === "help") {
       helpOpen = !helpOpen
@@ -130,7 +136,12 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
     const muted = frame.styles.style(frame.theme.muted)
     text(frame, strip.x + 1, strip.y, `context ${options.context}`)
-    tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
+    const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
+    if (!treePane || !detailsPane) {
+      return
+    }
+    tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
+    details.draw(frame, detailsPane, tree.selected())
     drawBox(frame.cells, stream, { title: "Activity", style: muted })
     drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help()))
     drawFullHelp(frame)
