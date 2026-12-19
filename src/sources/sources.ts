@@ -1,4 +1,4 @@
-import type { ProcessHandle, ProcessRunner } from "../runner/process-runner.ts"
+import type { ProcessExit, ProcessHandle, ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
 import { createDocumentSplitter } from "./json-documents.ts"
 import { type Kind, parseList, parseWatchEvent } from "./kube.ts"
@@ -12,6 +12,11 @@ const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "EducatesClusterConfig", resource: "educatesclusterconfigs.config.educates.dev" },
 ]
 
+/** The wait before the first retry of a failed watch, doubled for each failure after it. */
+const FIRST_RETRY = 1000
+/** The longest wait between retries, and the wait between tries at a resource not installed. */
+const LONGEST_RETRY = 30_000
+
 export interface SourcesOptions {
   runner: ProcessRunner
   /** The kube context in view: every kubectl call names it. */
@@ -24,48 +29,103 @@ export interface Sources {
   stop(): void
 }
 
-/** Lists, then watches, each resource of the tree on the context in view, into the store. */
+/** Whether a process ended because it was stopped, rather than by itself. */
+function wasStopped(exit: ProcessExit) {
+  return exit.code === null && !exit.notFound
+}
+
+/** kubectl's error, on one line: the last line of its stderr, where it says what went wrong. */
+function errorOf(exit: ProcessExit) {
+  if (exit.notFound) {
+    return "kubectl is not on the PATH"
+  }
+  const lines = exit.stderr
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+  return lines[lines.length - 1] ?? `kubectl exited with code ${exit.code}`
+}
+
+/**
+ * Lists, then watches, each resource on the context in view, into the store, and keeps each
+ * watched: a watch that fails tries again after a backoff, and one that kubectl ends cleanly
+ * starts over at once.
+ */
 export function startSources(options: SourcesOptions): Sources {
-  const { runner, context } = options
-  const handles: ProcessHandle[] = []
+  const { runner, context, store } = options
+  const handles = new Set<ProcessHandle>()
+  const timers = new Set<ReturnType<typeof setTimeout>>()
   let stopped = false
 
   function kubectl(args: readonly string[], onStdout?: (chunk: string) => void) {
     const handle = runner.start("kubectl", ["--context", context, ...args], { onStdout })
-    handles.push(handle)
+    handles.add(handle)
+    void handle.exited.then(() => handles.delete(handle))
     return handle
   }
 
-  async function watch(kind: Kind, resource: string) {
-    options.store.applyWatchState(kind, { state: "starting" })
-    const documents: string[] = []
-    const listed = createDocumentSplitter((document) => documents.push(document))
-    const list = await kubectl(["get", resource, "-o", "json"], (chunk) => listed.push(chunk)).exited
-    if (stopped || list.code !== 0) {
-      return
+  function watch(kind: Kind, resource: string) {
+    /** The failures since the backoff last started over. */
+    let failures = 0
+
+    /** Tries again after `wait` milliseconds. */
+    function retry(wait: number) {
+      const timer = setTimeout(() => {
+        timers.delete(timer)
+        void attempt()
+      }, wait)
+      timers.add(timer)
     }
-    const objects = documents.length === 1 ? parseList(documents[0] ?? "") : null
-    if (objects) {
-      options.store.applyList(kind, objects)
+
+    function failed(exit: ProcessExit) {
+      failures++
+      const wait = Math.min(FIRST_RETRY * 2 ** (failures - 1), LONGEST_RETRY)
+      store.applyWatchState(kind, { state: "retrying", error: errorOf(exit), nextAttempt: Date.now() + wait })
+      retry(wait)
     }
-    const events = createDocumentSplitter((document) => {
-      const event = parseWatchEvent(document)
-      if (event) {
-        options.store.applyEvent(kind, event)
+
+    /** Lists the resource, then watches it until the watch ends. */
+    async function attempt() {
+      const documents: string[] = []
+      const listed = createDocumentSplitter((document) => documents.push(document))
+      const list = await kubectl(["get", resource, "-o", "json"], (chunk) => listed.push(chunk)).exited
+      if (stopped || wasStopped(list)) {
+        return
       }
-    })
-    kubectl(["get", resource, "--watch", "--output-watch-events", "-o", "json"], (chunk) => events.push(chunk))
-    options.store.applyWatchState(kind, { state: "live" })
+      if (list.code !== 0) {
+        failed(list)
+        return
+      }
+      const objects = documents.length === 1 ? parseList(documents[0] ?? "") : null
+      if (objects) {
+        store.applyList(kind, objects)
+      }
+      const events = createDocumentSplitter((document) => {
+        const event = parseWatchEvent(document)
+        if (event) {
+          store.applyEvent(kind, event)
+        }
+      })
+      kubectl(["get", resource, "--watch", "--output-watch-events", "-o", "json"], (chunk) => events.push(chunk))
+      store.applyWatchState(kind, { state: "live" })
+    }
+
+    store.applyWatchState(kind, { state: "starting" })
+    void attempt()
   }
 
   for (const { kind, resource } of RESOURCES) {
-    void watch(kind, resource)
+    watch(kind, resource)
   }
 
   return {
     stop: () => {
       stopped = true
-      for (const handle of handles) {
+      for (const timer of timers) {
+        clearTimeout(timer)
+      }
+      timers.clear()
+      for (const handle of [...handles]) {
         handle.stop()
       }
     },
