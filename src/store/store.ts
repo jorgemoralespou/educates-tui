@@ -786,11 +786,22 @@ export function createStore(launched = ""): Store {
     }
   }
 
-  /** Writes what a change did to the stream: its creation, its phase changing, or its deletion. */
+  function install(): "installed" | "not-installed" | "unknown" {
+    if (watchStates.get("EducatesClusterConfig")?.state === "not-installed") {
+      return "not-installed"
+    }
+    return listedKinds.has("EducatesClusterConfig") ? "installed" : "unknown"
+  }
+
+  /**
+   * Writes what a change did to the stream: its creation, its phase changing, or its deletion.
+   * A context with no Educates 4 install, such as an Educates 3.x cluster that has the training
+   * resource types, has none to write.
+   */
   function report(kind: Kind, applied: Applied) {
     const { before, after } = applied
     const object = after ?? before
-    if (!object) {
+    if (!object || install() === "not-installed") {
       return
     }
     const nodes = nodesOf(kind, object)
@@ -1224,12 +1235,7 @@ export function createStore(launched = ""): Store {
       listener([])
     },
     watches: () => [...watchStates].map(([kind, state]) => ({ kind, state })),
-    install: () => {
-      if (watchStates.get("EducatesClusterConfig")?.state === "not-installed") {
-        return "not-installed"
-      }
-      return listedKinds.has("EducatesClusterConfig") ? "installed" : "unknown"
-    },
+    install,
     tree,
     details,
     object: (id) => lookUp(id)?.object ?? null,

@@ -232,6 +232,38 @@ describe("the store's stream", () => {
     )
   })
 
+  test("makes no entry for the training resources' changes on a cluster with no Educates 4 install", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    // An Educates 3.x cluster: the training resource types, without the installer's.
+    const runner = createFakeRunner()
+    const scenario = playScenario(runner, "healthy-install")
+    const installer = RESOURCES.filter(({ resource }) => !resource.endsWith(".training.educates.dev"))
+    for (const { resource } of installer) {
+      const missing = notInstalled(resource)
+      runner.on(scenario.line(["get", resource, "-o", "json"])).fails(missing.stderr, missing.code)
+    }
+    const store = createStore(scenario.context)
+    startSources({ runner, context: scenario.context, store })
+    await flush()
+    assert.equal(store.install(), "not-installed")
+
+    const environment = scenario.documents.find((document) => document.watch === "watch.workshopenvironments")?.value
+    assert.ok(environment)
+    const { object } = environment
+    scenario.print("watch.workshopenvironments", {
+      type: "MODIFIED",
+      object: { ...object, metadata: { ...object.metadata, resourceVersion: "1" }, status: { educates: { phase: "Failed" } } },
+    })
+    scenario.print("watch.workshopenvironments", { type: "DELETED", object })
+    assert.deepEqual(
+      store
+        .stream()
+        .filter((entry) => entry.source === "change")
+        .map(line),
+      [],
+    )
+  })
+
   test("keeps at most 10,000 entries, dropping the oldest", async () => {
     const { scenario, store } = await watching("healthy-install")
     const recorded = scenario.documents.find((document) => document.watch === "watch.workshopenvironments")?.value
