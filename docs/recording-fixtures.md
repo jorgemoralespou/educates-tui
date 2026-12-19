@@ -79,3 +79,29 @@ Each scenario's `note` in its manifest says how it was made.
 `hand-made/training-portal-admin-credentials.json` is not recorded: it is
 an admin credentials Secret with fake values, since a capture never reads
 Secrets.
+
+## Playing a scenario in a test
+
+`playScenario(runner, "<scenario>")`, from `src/runner/scenario.ts`, scripts
+a fake runner with a recording. Each command line is the one the app runs,
+with `--context <name>` after `kubectl` for every call but the config
+reads. The config reads and the lists return what was recorded before the
+watches started; a command that failed by itself, such as every command of
+`failing-watch`, fails with its recorded stderr and exit code; and each
+watch the capture ended answers on cue.
+
+```ts
+const runner = createFakeRunner()
+const scenario = playScenario(runner, "session-lifecycle")
+startSources({ runner, context: scenario.context, store })
+await flush() // the lists end and the watches start
+scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
+scenario.release() // the rest, in the order the capture saw them
+```
+
+`release` and `releaseThrough` deliver the recorded watch documents in
+arrival order, each to its watch, and drop those of watches the app isn't
+running. `print` sends a hand-made document on a watch, and `cue` gives a
+watch's cue, to print raw text on it or end it. A list after a reconnect
+has the same command line as the first, so a test that needs one scripts
+it with `runner.on(...)`.
