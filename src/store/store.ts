@@ -635,11 +635,21 @@ export function createStore(launched = ""): Store {
     })
   }
 
-  /** Writes a watch's failure or a failed retry to the stream, or its recovery, as its state says. */
-  function reportWatch(kind: WatchKind, state: WatchState) {
+  /**
+   * Writes a watch's failure or a failed retry to the stream, or its recovery, as its state says,
+   * and a resource type the server doesn't have once, then its install when it comes.
+   */
+  function reportWatch(kind: WatchKind, state: WatchState, before: WatchState | undefined) {
     const entry = (text: string, group: PhaseGroup) =>
       record({ source: "watch", kind, name: "", text, group, nodes: [HEALTH] })
-    if (state.state === "retrying") {
+    const wasMissing = before?.state === "not-installed"
+    if (state.state === "not-installed") {
+      if (!wasMissing) {
+        entry("resource type not installed, looking again every 30s", "unknown")
+      }
+    } else if (state.state === "live" && wasMissing) {
+      entry("resource type installed", "ready")
+    } else if (state.state === "retrying") {
       const failed = failures.get(kind) ?? 0
       const wait = Math.max(0, Math.round((state.nextAttempt - Date.now()) / 1000))
       const what = failed === 0 ? "watch failed" : `retry ${failed} failed`
@@ -1203,13 +1213,14 @@ export function createStore(launched = ""): Store {
       }
     },
     applyWatchState: (kind, state) => {
+      const before = watchStates.get(kind)
       watchStates.set(kind, state)
       if (kind === "Event" && (state.state === "retrying" || state.state === "not-installed")) {
         // The summary line doesn't wait for Events that can't be listed.
         warningsSettled = true
         summarizeOnce()
       }
-      reportWatch(kind, state)
+      reportWatch(kind, state, before)
       listener([])
     },
     watches: () => [...watchStates].map(([kind, state]) => ({ kind, state })),

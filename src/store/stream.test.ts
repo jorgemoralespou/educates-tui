@@ -192,7 +192,7 @@ describe("the store's stream", () => {
     )
   })
 
-  test("makes no entry for a resource type the server doesn't have", async () => {
+  test("reports a resource type the server doesn't have once, not at each look, and its install when it comes", async () => {
     mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
     const runner = createFakeRunner()
     const scenario = playScenario(runner, "no-educates-install")
@@ -206,7 +206,30 @@ describe("the store's stream", () => {
     mock.timers.tick(30_000)
     await flush()
     assert.equal(store.install(), "not-installed")
-    assert.deepEqual(store.stream(), [])
+    assert.deepEqual(
+      store.stream().map((entry) => [entry.time, entry.source, line(entry), entry.group, entry.nodes]),
+      RESOURCES.map(({ kind }) => [
+        0,
+        "watch",
+        `${kind} resource type not installed, looking again every 30s`,
+        "unknown",
+        ["Health"],
+      ]),
+    )
+
+    // The install comes: each resource type's list is a baseline, and the summary line follows.
+    playScenario(runner, "healthy-install")
+    mock.timers.tick(30_000)
+    await flush()
+    const after = store.stream().slice(RESOURCES.length)
+    assert.deepEqual(
+      after.filter((entry) => entry.source === "watch").map((entry) => [entry.time, line(entry), entry.group]),
+      RESOURCES.map(({ kind }) => [60_000, `${kind} resource type installed`, "ready"]),
+    )
+    assert.deepEqual(
+      after.filter((entry) => entry.source !== "watch").map(line),
+      ["Context kind-educates 1 portal · 11 environments · 0 sessions · 11 workshops"],
+    )
   })
 
   test("keeps at most 10,000 entries, dropping the oldest", async () => {
