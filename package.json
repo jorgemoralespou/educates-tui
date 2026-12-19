@@ -1,0 +1,33 @@
+{
+  "name": "educates-tui",
+  "version": "0.1.0",
+  "description": "A read-only terminal viewer of an Educates 4 cluster.",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "educates-tui": "app.ts"
+  },
+  "scripts": {
+    "dev": "node app.ts",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "build": "tui build",
+    "check": "tui check",
+    "start": "tui run"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "tui": "0.5.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "scriptc": "0.6.0",
+    "typescript": "7.1.2"
+  },
+  "volta": {
+    "node": "24.24.0"
+  }
+}
