@@ -125,7 +125,11 @@ describe("the details pane", () => {
     const { app } = await open("healthy-install")
     const hint = "Select a portal, an environment, a session or a workshop to see its status."
     // It wraps at the pane's edge.
-    assert.deepEqual(pane(app).slice(2, 5), ["Select a portal, an environment, a session or a workshop to see its", "status.", ""])
+    assert.deepEqual(pane(app).slice(2, 5), [
+      "Select a portal, an environment, a session or a workshop to see its",
+      "status.",
+      "",
+    ])
     app.press("end")
     assert.equal(title(app), "Details", "the Workshops root is selected")
     assert.equal(pane(app).slice(2, 4).join(" "), hint)

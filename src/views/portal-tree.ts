@@ -99,7 +99,9 @@ function build(tree: StoreTree) {
   if (tree.environmentsWithoutPortal.length > 0) {
     const label = "Environments without a portal"
     shown.set(WITHOUT_PORTAL, { name: label, details: "" })
-    const environments = tree.environmentsWithoutPortal.map((environment) => environmentItem(environment, WITHOUT_PORTAL))
+    const environments = tree.environmentsWithoutPortal.map((environment) =>
+      environmentItem(environment, WITHOUT_PORTAL),
+    )
     items.push({ value: WITHOUT_PORTAL, label, children: environments })
   }
   items.push({ value: WORKSHOPS, label: "Workshops", children: workshops })

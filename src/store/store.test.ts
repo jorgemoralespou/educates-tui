@@ -168,7 +168,9 @@ describe("the store's tree", () => {
     assert.deepEqual(withoutPortal(), [])
 
     scenario.releaseThrough((document) => document.value.object.metadata.name === "educates-tui-fixture-orphan")
-    assert.deepEqual(withoutPortal(), [["WorkshopEnvironment/educates-tui-fixture-orphan", undefined, "lab-a01-llm-consumption", 0]])
+    assert.deepEqual(withoutPortal(), [
+      ["WorkshopEnvironment/educates-tui-fixture-orphan", undefined, "lab-a01-llm-consumption", 0],
+    ])
 
     scenario.release()
     assert.deepEqual(withoutPortal(), [
@@ -217,7 +219,8 @@ describe("the store's tree", () => {
     const withoutPortal = () => store.tree().environmentsWithoutPortal.map((node) => node.name)
     assert.deepEqual(withoutPortal(), [], "an environment's portal may not be listed yet")
 
-    portals.print(readFileSync(new URL("../../test/fixtures/healthy-install/list-before.trainingportals.out", import.meta.url), "utf8"))
+    const listed = new URL("../../test/fixtures/healthy-install/list-before.trainingportals.out", import.meta.url)
+    portals.print(readFileSync(listed, "utf8"))
     portals.end()
     await flush()
     assert.deepEqual(withoutPortal(), [])
@@ -633,7 +636,10 @@ describe("the store's details", () => {
       object: {
         ...portal.object,
         metadata: { ...portal.object.metadata, name: "acme" },
-        spec: { ...portal.object.spec, workshops: [{ name: "lab-b01-federate-mcp" }, { name: "lab-a01-llm-consumption" }] },
+        spec: {
+          ...portal.object.spec,
+          workshops: [{ name: "lab-b01-federate-mcp" }, { name: "lab-a01-llm-consumption" }],
+        },
       },
     })
     const url = "https://github.com/educates/lab-a01-llm-consumption"

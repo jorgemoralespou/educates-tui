@@ -239,7 +239,9 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
           hasFocus = viewport.focused
           const { x, y } = viewport.rect
           if (!details) {
-            wrap(hint, viewport.rect.columns).forEach((line, row) => text(frame, x, y + row, line, muted, viewport.rect))
+            wrap(hint, viewport.rect.columns).forEach((line, row) =>
+              text(frame, x, y + row, line, muted, viewport.rect),
+            )
             return
           }
           const first = viewport.api.offset()
