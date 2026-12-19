@@ -160,12 +160,17 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return stripSelected ? STRIP : tree.selected()
   }
 
-  /** Shows what an action says once it is done. */
+  /**
+   * Shows what an action says once it is done. A command that can't start says nothing more: the
+   * error may name what it was given.
+   */
   function report(done: Promise<string>) {
-    void done.then((said) => {
-      message = said
-      options.redraw()
-    })
+    void done
+      .catch(() => "Couldn't start the command.")
+      .then((said) => {
+        message = said
+        options.redraw()
+      })
   }
 
   /** Says `said` in the help line. */

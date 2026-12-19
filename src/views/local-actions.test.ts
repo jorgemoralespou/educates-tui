@@ -112,6 +112,24 @@ describe("y copies", () => {
     assert.equal(helpLine(app), "Couldn't copy: pbcopy exited with 1.")
   })
 
+  test("says so in the help line until the next key, which brings the keys back", async () => {
+    const { app, runner } = await open("healthy-install", "darwin")
+    runner.on("pbcopy").returns("")
+    press(app, "j", "y")
+    await flush()
+    assert.equal(helpLine(app), "Copied solo-io.")
+    press(app, "j")
+    assert.match(helpLine(app), /^k move up · j move down · /)
+  })
+
+  test("and says so when the clipboard command can't start", async () => {
+    const { app } = await open("healthy-install", "darwin")
+    // The fake runner throws for a command line it has no script for, as spawn does for arguments it refuses.
+    press(app, "j", "y")
+    await flush()
+    assert.equal(helpLine(app), "Couldn't start the command.")
+  })
+
   test("nothing while a root is selected, and says so", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
