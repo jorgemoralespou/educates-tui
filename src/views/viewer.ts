@@ -225,7 +225,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   /** Copies the highlighted field of the Status while it has the focus, or the selected node's name. */
   function copy() {
-    const field = details.focused() && details.tab() === "status" ? details.field() : null
+    // The details pane's scope is its Status's: the Pods and YAML tabs have their own.
+    const field = focusedScope() === DETAILS ? details.field() : null
     if (field) {
       if (field.adminSecret) {
         report(actions.copyAdminPassword(field.adminSecret))

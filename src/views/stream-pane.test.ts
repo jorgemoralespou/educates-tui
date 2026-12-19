@@ -33,6 +33,7 @@ async function open(name: string, size = { columns: 120, rows: 30 }) {
     runner,
     context: scenario.context,
     store,
+    platform: "darwin",
     quit: () => {},
     redraw: () => {
       app?.frame.redraw()
@@ -265,6 +266,20 @@ describe("the stream pane", () => {
     app.press("m")
     await flush()
     assert.equal(running().length, 1)
+  })
+
+  test("y copies the selected node's name while maximized, not a field of the details pane out of view", async () => {
+    const { app, runner } = await open("healthy-install")
+    runner.on("pbcopy").returns("")
+    app.press("j")
+    app.press("tab")
+    app.press("j")
+    app.press("j")
+    app.press("m")
+    assert.equal(app.focused(), "stream/viewport")
+    app.press("y")
+    await flush()
+    assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "solo-io" }])
   })
 
   test("joins the Tab cycle after the details pane, before it goes round to the strip", async () => {
