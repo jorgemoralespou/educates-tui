@@ -321,7 +321,7 @@ describe("the Events tab", () => {
 
     app.press("tab")
     assert.ok(help().startsWith("k previous event · j next event · ? help"), help())
-    assert.ok(help().includes("1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab"), help())
+    assert.ok(help().includes("1-4 tabs"), help())
     assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /)
     app.press("j")
     assert.match(highlighted()[0] ?? "", /^16:40:00 Unhealthy /)

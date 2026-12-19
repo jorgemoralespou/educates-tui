@@ -192,6 +192,25 @@ function helpLine(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
   }))
 }
 
+/**
+ * The help line's tab keys as one entry, "1-4 tabs" for a run of them or "1 / 4 tabs", in the
+ * place of the first: the tab row names the tabs. A node with one tab has none to switch to.
+ */
+function joinTabs(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
+  const keys = entries.filter((entry) => TAB_KEYS.has(entry.action)).map((entry) => entry.keys[0] ?? "")
+  const first = keys[0]
+  const last = keys[keys.length - 1]
+  const run = keys.every((key, at) => at === 0 || Number(key) === Number(keys[at - 1]) + 1)
+  const joined = run && keys.length > 2 ? `${first}-${last}` : keys.join(" / ")
+  const tabs: KeyHelpEntry = { action: "tabs", keys: [joined], description: "tabs" }
+  return entries.flatMap((entry) => {
+    if (!TAB_KEYS.has(entry.action)) {
+      return [entry]
+    }
+    return entry.keys[0] === first && keys.length > 1 ? [tabs] : []
+  })
+}
+
 /** The full help's rows: every key of an action, then what it does. */
 function helpRows(entries: readonly KeyHelpEntry[]) {
   const keys = entries.map((entry) => entry.keys.join(", "))
@@ -591,7 +610,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       }
       // While the filter is typed in, the keys that work everywhere are its text.
       const entries = keymap.help(scope).filter((entry) => (scope === FILTER ? entry.scope === FILTER : offered(entry)))
-      drawHelp(frame, helpRect, helpLine(entries))
+      drawHelp(frame, helpRect, joinTabs(helpLine(entries)))
     }
     drawFullHelp(frame)
     drawPicker(frame)

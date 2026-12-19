@@ -237,7 +237,7 @@ describe("the details pane", () => {
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 
@@ -273,25 +273,24 @@ describe("the details pane", () => {
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
   })
 
-  test("the help line offers only the tabs and the URL the selected node has", async () => {
+  test("the help line offers only the tabs and the URL the selected node has, its tabs as one entry", async () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     /** The tab keys and the open key the help line offers. */
-    const offered = () => help().match(/\b[1-4] \w+ tab\b|\bo open URL\b/g) ?? []
-    const all = ["1 Status tab", "2 Events tab", "3 Pods tab", "4 YAML tab"]
-    assert.deepEqual(offered(), ["1 Status tab"], "the Portals root")
+    const offered = () => help().match(/\b[1-4]\S* (\/ [1-4] )?tabs?\b|\b[1-4] \w+ tab\b|\bo open URL\b/g) ?? []
+    assert.deepEqual(offered(), [], "the Portals root, which has only the Status")
     app.press("j")
-    assert.deepEqual(offered(), [...all, "o open URL"], "a portal")
+    assert.deepEqual(offered(), ["1-4 tabs", "o open URL"], "a portal")
     app.press("j")
-    assert.deepEqual(offered(), all, "an environment")
+    assert.deepEqual(offered(), ["1-4 tabs"], "an environment")
     // The Workshops root, then its first workshop.
     app.press("end")
-    assert.deepEqual(offered(), ["1 Status tab"], "the Workshops root")
+    assert.deepEqual(offered(), [], "the Workshops root")
     app.press("l")
     app.press("j")
-    assert.deepEqual(offered(), ["1 Status tab", "4 YAML tab"], "a workshop, which the recording gives no URL")
+    assert.deepEqual(offered(), ["1 / 4 tabs"], "a workshop, which the recording gives no URL")
     app.press("shift+tab")
-    assert.deepEqual(offered(), ["1 Status tab", "4 YAML tab"], "the strip")
+    assert.deepEqual(offered(), ["1 / 4 tabs"], "the strip")
   })
 
   test("highlights one field at a time while it has the focus", async () => {
