@@ -1,0 +1,65 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "platform.educates.dev/v1alpha1",
+            "kind": "LookupService",
+            "metadata": {
+                "creationTimestamp": "2026-12-14T16:25:50Z",
+                "finalizers": [
+                    "lookupservice.platform.educates.dev/finalizer"
+                ],
+                "generation": 2,
+                "name": "cluster",
+                "resourceVersion": "2386035",
+                "uid": "84cb3366-d444-4a60-a6af-ecb2ac74e616"
+            },
+            "spec": {
+                "ingress": {
+                    "prefix": "lookup"
+                },
+                "logLevel": "info"
+            },
+            "status": {
+                "conditions": [
+                    {
+                        "lastTransitionTime": "2026-12-14T16:25:50Z",
+                        "message": "EducatesClusterConfig 'cluster' is Ready",
+                        "observedGeneration": 2,
+                        "reason": "ClusterConfigReady",
+                        "status": "True",
+                        "type": "ClusterConfigAvailable"
+                    },
+                    {
+                        "lastTransitionTime": "2026-12-14T16:25:51Z",
+                        "message": "lookup-service chart 4.0.0-alpha.16 installed in namespace educates",
+                        "observedGeneration": 2,
+                        "reason": "ChartInstalled",
+                        "status": "True",
+                        "type": "Deployed"
+                    },
+                    {
+                        "lastTransitionTime": "2026-12-19T16:41:47Z",
+                        "message": "lookup-service is installed and rolled out",
+                        "observedGeneration": 2,
+                        "reason": "LookupServiceReady",
+                        "status": "True",
+                        "type": "Ready"
+                    }
+                ],
+                "deploymentRef": {
+                    "name": "lookup-service",
+                    "namespace": "educates"
+                },
+                "installedVersion": "4.0.0-alpha.16",
+                "observedGeneration": 2,
+                "phase": "Ready",
+                "url": "https://lookup.default.educates.test"
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

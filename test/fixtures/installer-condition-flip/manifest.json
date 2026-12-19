@@ -1,0 +1,311 @@
+{
+  "scenario": "installer-condition-flip",
+  "context": "kind-educates",
+  "recordedAt": "2026-12-19T16:41:24.048Z",
+  "note": "The lookup-service pod in the educates namespace was deleted once during the capture, so its Deployment made a new one.",
+  "commands": [
+    {
+      "id": "config.current-context",
+      "call": "config",
+      "args": [
+        "config",
+        "current-context"
+      ],
+      "stdout": "config.current-context.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "config.get-contexts",
+      "call": "config",
+      "args": [
+        "config",
+        "get-contexts",
+        "-o",
+        "name"
+      ],
+      "stdout": "config.get-contexts.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.educatesclusterconfigs",
+      "call": "list-after",
+      "args": [
+        "get",
+        "educatesclusterconfigs.config.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.educatesclusterconfigs.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.lookupservices",
+      "call": "list-after",
+      "args": [
+        "get",
+        "lookupservices.platform.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.lookupservices.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.pods.educates",
+      "call": "list-after",
+      "args": [
+        "get",
+        "pods",
+        "-n",
+        "educates",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.pods.educates.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.secretsmanagers",
+      "call": "list-after",
+      "args": [
+        "get",
+        "secretsmanagers.platform.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.secretsmanagers.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.sessionmanagers",
+      "call": "list-after",
+      "args": [
+        "get",
+        "sessionmanagers.platform.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.sessionmanagers.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.educatesclusterconfigs",
+      "call": "list-before",
+      "args": [
+        "get",
+        "educatesclusterconfigs.config.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.educatesclusterconfigs.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.lookupservices",
+      "call": "list-before",
+      "args": [
+        "get",
+        "lookupservices.platform.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.lookupservices.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.pods.educates",
+      "call": "list-before",
+      "args": [
+        "get",
+        "pods",
+        "-n",
+        "educates",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.pods.educates.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.secretsmanagers",
+      "call": "list-before",
+      "args": [
+        "get",
+        "secretsmanagers.platform.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.secretsmanagers.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.sessionmanagers",
+      "call": "list-before",
+      "args": [
+        "get",
+        "sessionmanagers.platform.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.sessionmanagers.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "watch.educatesclusterconfigs",
+      "call": "watch",
+      "args": [
+        "get",
+        "educatesclusterconfigs.config.educates.dev",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.educatesclusterconfigs.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": true
+    },
+    {
+      "id": "watch.lookupservices",
+      "call": "watch",
+      "args": [
+        "get",
+        "lookupservices.platform.educates.dev",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.lookupservices.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": true
+    },
+    {
+      "id": "watch.pods.educates",
+      "call": "watch",
+      "args": [
+        "get",
+        "pods",
+        "-n",
+        "educates",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.pods.educates.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": true
+    },
+    {
+      "id": "watch.secretsmanagers",
+      "call": "watch",
+      "args": [
+        "get",
+        "secretsmanagers.platform.educates.dev",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.secretsmanagers.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": true
+    },
+    {
+      "id": "watch.sessionmanagers",
+      "call": "watch",
+      "args": [
+        "get",
+        "sessionmanagers.platform.educates.dev",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.sessionmanagers.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": true
+    }
+  ]
+}

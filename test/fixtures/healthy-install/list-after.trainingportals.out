@@ -1,0 +1,136 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "training.educates.dev/v1beta1",
+            "kind": "TrainingPortal",
+            "metadata": {
+                "annotations": {
+                    "kopf.zalando.org/last-handled-configuration": "{\"spec\":{\"portal\":{\"logo\":\"/static/workshops/theme/logo.svg\",\"registration\":{\"enabled\":false,\"type\":\"one-step\"},\"sessions\":{\"anonymous\":1},\"theme\":{\"name\":\"solo-io-theme\"},\"updates\":{\"workshop\":true},\"workshop\":{\"defaults\":{\"capacity\":5,\"expires\":\"60m\",\"initial\":1,\"orphaned\":\"5m\",\"reserved\":1}}},\"workshops\":[{\"initial\":0,\"name\":\"lab-a01-llm-consumption\",\"reserved\":0},{\"initial\":0,\"name\":\"lab-a04-llm-guardrails\",\"reserved\":0},{\"initial\":0,\"name\":\"lab-b01-federate-mcp\",\"reserved\":0},{\"initial\":0,\"name\":\"lab-b03-mcp-oauth\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-a01-kagent-getting-started\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-a02-operations-agent\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-a03-agent-skills\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-b01-kmcp-servers\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-b02-agent-mcp-tools\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-c01-agents-over-a2a\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-c02-delegate-from-a-coding-agent\",\"reserved\":0}]},\"metadata\":{\"labels\":{\"educates-sites.educates.dev/site\":\"solo-io\"}}}\n",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"training.educates.dev/v1beta1\",\"kind\":\"TrainingPortal\",\"metadata\":{\"annotations\":{},\"labels\":{\"educates-sites.educates.dev/site\":\"solo-io\"},\"name\":\"solo-io\"},\"spec\":{\"portal\":{\"logo\":\"/static/workshops/theme/logo.svg\",\"registration\":{\"enabled\":false,\"type\":\"one-step\"},\"sessions\":{\"anonymous\":1},\"theme\":{\"name\":\"solo-io-theme\"},\"updates\":{\"workshop\":true},\"workshop\":{\"defaults\":{\"capacity\":5,\"expires\":\"60m\",\"initial\":1,\"orphaned\":\"5m\",\"reserved\":1}}},\"workshops\":[{\"initial\":0,\"name\":\"lab-a01-llm-consumption\",\"reserved\":0},{\"initial\":0,\"name\":\"lab-a04-llm-guardrails\",\"reserved\":0},{\"initial\":0,\"name\":\"lab-b01-federate-mcp\",\"reserved\":0},{\"initial\":0,\"name\":\"lab-b03-mcp-oauth\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-a01-kagent-getting-started\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-a02-operations-agent\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-a03-agent-skills\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-b01-kmcp-servers\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-b02-agent-mcp-tools\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-c01-agents-over-a2a\",\"reserved\":0},{\"capacity\":2,\"expires\":\"90m\",\"initial\":0,\"name\":\"lab-c02-delegate-from-a-coding-agent\",\"reserved\":0}]}}\n"
+                },
+                "creationTimestamp": "2026-12-17T09:21:06Z",
+                "generation": 2,
+                "labels": {
+                    "educates-sites.educates.dev/site": "solo-io"
+                },
+                "name": "solo-io",
+                "resourceVersion": "1304890",
+                "uid": "b9c6dd0f-6d18-4d3c-87f8-ace698cf5742"
+            },
+            "spec": {
+                "portal": {
+                    "logo": "/static/workshops/theme/logo.svg",
+                    "registration": {
+                        "enabled": false,
+                        "type": "one-step"
+                    },
+                    "sessions": {
+                        "anonymous": 1
+                    },
+                    "theme": {
+                        "name": "solo-io-theme"
+                    },
+                    "updates": {
+                        "workshop": true
+                    },
+                    "workshop": {
+                        "defaults": {
+                            "capacity": 5,
+                            "expires": "60m",
+                            "initial": 1,
+                            "orphaned": "5m",
+                            "reserved": 1
+                        }
+                    }
+                },
+                "workshops": [
+                    {
+                        "initial": 0,
+                        "name": "lab-a01-llm-consumption",
+                        "reserved": 0
+                    },
+                    {
+                        "initial": 0,
+                        "name": "lab-a04-llm-guardrails",
+                        "reserved": 0
+                    },
+                    {
+                        "initial": 0,
+                        "name": "lab-b01-federate-mcp",
+                        "reserved": 0
+                    },
+                    {
+                        "initial": 0,
+                        "name": "lab-b03-mcp-oauth",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-a01-kagent-getting-started",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-a02-operations-agent",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-a03-agent-skills",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-b01-kmcp-servers",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-b02-agent-mcp-tools",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-c01-agents-over-a2a",
+                        "reserved": 0
+                    },
+                    {
+                        "capacity": 2,
+                        "expires": "90m",
+                        "initial": 0,
+                        "name": "lab-c02-delegate-from-a-coding-agent",
+                        "reserved": 0
+                    }
+                ]
+            },
+            "status": {
+                "educates": {
+                    "credentialSecrets": {
+                        "admin": "training-portal-admin-credentials",
+                        "robot": "training-portal-robot-credentials"
+                    },
+                    "namespace": "solo-io-ui",
+                    "phase": "Running",
+                    "url": "https://solo-io-ui.default.educates.test"
+                }
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

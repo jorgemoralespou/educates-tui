@@ -1,0 +1,791 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "creationTimestamp": "2026-12-19T16:56:26Z",
+                "deletionGracePeriodSeconds": 30,
+                "deletionTimestamp": "2026-12-19T16:58:53Z",
+                "generateName": "solo-io-w05-7ctf-f4945b647-",
+                "generation": 2,
+                "labels": {
+                    "deployment": "solo-io-w05-7ctf",
+                    "pod-template-hash": "f4945b647",
+                    "training.educates.dev/application": "workshop",
+                    "training.educates.dev/component": "session",
+                    "training.educates.dev/environment.name": "solo-io-w05",
+                    "training.educates.dev/environment.uid": "7151f691-79e3-48a0-96c3-1ff4b1bd61f1",
+                    "training.educates.dev/portal.name": "solo-io",
+                    "training.educates.dev/portal.uid": "b9c6dd0f-6d18-4d3c-87f8-ace698cf5742",
+                    "training.educates.dev/session.applications.editor": "true",
+                    "training.educates.dev/session.applications.examiner": "true",
+                    "training.educates.dev/session.applications.terminal": "true",
+                    "training.educates.dev/session.applications.workshop": "true",
+                    "training.educates.dev/session.name": "solo-io-w05-7ctf",
+                    "training.educates.dev/session.services.workshop": "true",
+                    "training.educates.dev/workshop.name": "lab-a01-kagent-getting-started"
+                },
+                "name": "solo-io-w05-7ctf-f4945b647-f7qtv",
+                "namespace": "solo-io-w05",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "blockOwnerDeletion": true,
+                        "controller": true,
+                        "kind": "ReplicaSet",
+                        "name": "solo-io-w05-7ctf-f4945b647",
+                        "uid": "fa6dbd30-483a-437c-a931-ee20f91f844a"
+                    }
+                ],
+                "resourceVersion": "2392351",
+                "uid": "d0271146-99fc-48a7-a889-bdad2a5250b4"
+            },
+            "spec": {
+                "automountServiceAccountToken": false,
+                "containers": [
+                    {
+                        "env": [
+                            {
+                                "name": "GOOGLE_TRACKING_ID"
+                            },
+                            {
+                                "name": "CLARITY_TRACKING_ID"
+                            },
+                            {
+                                "name": "AMPLITUDE_TRACKING_ID"
+                            },
+                            {
+                                "name": "ENVIRONMENT_NAME",
+                                "value": "solo-io-w05"
+                            },
+                            {
+                                "name": "WORKSHOP_NAME",
+                                "value": "lab-a01-kagent-getting-started"
+                            },
+                            {
+                                "name": "WORKSHOP_ALIAS",
+                                "value": "lab-a01-kagent-getting-started"
+                            },
+                            {
+                                "name": "WORKSHOP_VERSION",
+                                "value": "latest"
+                            },
+                            {
+                                "name": "WORKSHOP_NAMESPACE",
+                                "value": "solo-io-w05"
+                            },
+                            {
+                                "name": "SESSION_NAMESPACE",
+                                "value": "solo-io-w05-7ctf"
+                            },
+                            {
+                                "name": "SESSION_NAME",
+                                "value": "solo-io-w05-7ctf"
+                            },
+                            {
+                                "name": "SESSION_ID",
+                                "value": "7ctf"
+                            },
+                            {
+                                "name": "SESSION_URL",
+                                "value": "https://solo-io-w05-7ctf.default.educates.test"
+                            },
+                            {
+                                "name": "SESSION_HOSTNAME",
+                                "value": "solo-io-w05-7ctf.default.educates.test"
+                            },
+                            {
+                                "name": "AUTH_USERNAME"
+                            },
+                            {
+                                "name": "AUTH_PASSWORD"
+                            },
+                            {
+                                "name": "GATEWAY_PORT",
+                                "value": "10080"
+                            },
+                            {
+                                "name": "CLUSTER_DOMAIN",
+                                "value": "cluster.local"
+                            },
+                            {
+                                "name": "INGRESS_DOMAIN",
+                                "value": "default.educates.test"
+                            },
+                            {
+                                "name": "INGRESS_PORT_SUFFIX"
+                            },
+                            {
+                                "name": "INGRESS_PROTOCOL",
+                                "value": "https"
+                            },
+                            {
+                                "name": "SESSION_COOKIE_DOMAIN"
+                            },
+                            {
+                                "name": "IMAGE_REPOSITORY",
+                                "value": "registry.default.svc.cluster.local"
+                            },
+                            {
+                                "name": "OCI_IMAGE_CACHE",
+                                "value": "image-cache.solo-io-w05.svc.cluster.local"
+                            },
+                            {
+                                "name": "ASSETS_REPOSITORY",
+                                "value": "assets-server.solo-io-w05.svc.cluster.local"
+                            },
+                            {
+                                "name": "INGRESS_CLASS",
+                                "value": "contour"
+                            },
+                            {
+                                "name": "STORAGE_CLASS"
+                            },
+                            {
+                                "name": "POLICY_ENGINE",
+                                "value": "kyverno"
+                            },
+                            {
+                                "name": "POLICY_NAME",
+                                "value": "restricted"
+                            },
+                            {
+                                "name": "SERVICES_PASSWORD",
+                                "value": "OCTEUixXMvYKr074DNlfQJHkpbszyuVe"
+                            },
+                            {
+                                "name": "CONFIG_PASSWORD",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "password",
+                                        "name": "solo-io-w05-7ctf-config-password"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "LLM_GATEWAY_URL",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "external-base-url",
+                                        "name": "solo-io-w05-7ctf-agentgateway"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "LLM_API_KEY",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "api-key",
+                                        "name": "solo-io-w05-7ctf-agentgateway"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "DOCKER_HOST",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "DOCKER_HOST",
+                                        "name": "solo-io-w05-7ctf-cluster"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "DOCKER_TLS_VERIFY",
+                                "value": "1"
+                            },
+                            {
+                                "name": "DOCKER_CERT_PATH",
+                                "value": "/opt/cluster-pod/docker"
+                            },
+                            {
+                                "name": "PORTAL_CLIENT_ID",
+                                "value": "solo-io-w05-7ctf"
+                            },
+                            {
+                                "name": "PORTAL_CLIENT_SECRET",
+                                "value": "AYkXVcUn3qd9zmHyoxLJ6eg25NjhfrC0"
+                            },
+                            {
+                                "name": "PORTAL_URL",
+                                "value": "https://solo-io-ui.default.educates.test"
+                            },
+                            {
+                                "name": "PORTAL_API_URL",
+                                "value": "http://training-portal.solo-io-ui"
+                            },
+                            {
+                                "name": "TRAINING_PORTAL",
+                                "value": "solo-io"
+                            },
+                            {
+                                "name": "FRAME_ANCESTORS"
+                            },
+                            {
+                                "name": "ENABLE_COUNTDOWN",
+                                "value": "true"
+                            },
+                            {
+                                "name": "RESTART_URL",
+                                "value": "https://solo-io-ui.default.educates.test/workshops/session/solo-io-w05-7ctf/delete/"
+                            }
+                        ],
+                        "image": "ghcr.io/educates/educates-base-environment:4.0.0-alpha.16",
+                        "imagePullPolicy": "IfNotPresent",
+                        "name": "workshop",
+                        "ports": [
+                            {
+                                "containerPort": 10080,
+                                "name": "10080-tcp",
+                                "protocol": "TCP"
+                            }
+                        ],
+                        "resources": {
+                            "limits": {
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "memory": "1Gi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "privileged": false,
+                            "runAsNonRoot": true
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/opt/eduk8s/config",
+                                "name": "workshop-config"
+                            },
+                            {
+                                "mountPath": "/opt/eduk8s/theme",
+                                "name": "workshop-theme"
+                            },
+                            {
+                                "mountPath": "/etc/pki",
+                                "name": "workshop-ca-trust"
+                            },
+                            {
+                                "mountPath": "/home/eduk8s",
+                                "name": "workshop-data",
+                                "subPath": "home/eduk8s"
+                            },
+                            {
+                                "mountPath": "/opt/assets",
+                                "name": "workshop-data",
+                                "subPath": "opt/assets"
+                            },
+                            {
+                                "mountPath": "/opt/packages",
+                                "name": "workshop-data",
+                                "subPath": "opt/packages"
+                            },
+                            {
+                                "mountPath": "/opt/git/repositories",
+                                "name": "workshop-data",
+                                "subPath": "opt/git/repositories"
+                            },
+                            {
+                                "mountPath": "/opt/packages/kagent",
+                                "name": "package-kagent",
+                                "readOnly": true
+                            },
+                            {
+                                "mountPath": "/opt/ssh-keys",
+                                "name": "ssh-keys",
+                                "readOnly": true
+                            },
+                            {
+                                "mountPath": "/opt/kubeconfig",
+                                "name": "cluster-pod-kubeconfig",
+                                "readOnly": true
+                            },
+                            {
+                                "mountPath": "/opt/cluster-pod/docker",
+                                "name": "cluster-pod-docker",
+                                "readOnly": true
+                            }
+                        ]
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "enableServiceLinks": false,
+                "hostAliases": [
+                    {
+                        "hostnames": [
+                            "console-solo-io-w05-7ctf",
+                            "editor-solo-io-w05-7ctf",
+                            "solo-io-w05-7ctf-console",
+                            "solo-io-w05-7ctf-editor",
+                            "kagent-solo-io-w05-7ctf",
+                            "solo-io-w05-7ctf-kagent"
+                        ],
+                        "ip": "127.0.0.1"
+                    }
+                ],
+                "initContainers": [
+                    {
+                        "command": [
+                            "/opt/eduk8s/sbin/setup-certificates"
+                        ],
+                        "image": "ghcr.io/educates/educates-base-environment:4.0.0-alpha.16",
+                        "imagePullPolicy": "IfNotPresent",
+                        "name": "ca-trust-store-initialization",
+                        "resources": {
+                            "limits": {
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "memory": "1Gi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "runAsNonRoot": false,
+                            "runAsUser": 0
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/etc/pki/ca-trust/source/anchors/Cluster_Ingress_CA.pem",
+                                "name": "workshop-ca",
+                                "subPath": "ca.crt"
+                            },
+                            {
+                                "mountPath": "/mnt",
+                                "name": "workshop-ca-trust"
+                            }
+                        ]
+                    },
+                    {
+                        "command": [
+                            "/opt/eduk8s/sbin/setup-volume",
+                            "/home/eduk8s",
+                            "/mnt/home/eduk8s"
+                        ],
+                        "image": "ghcr.io/educates/educates-base-environment:4.0.0-alpha.16",
+                        "imagePullPolicy": "IfNotPresent",
+                        "name": "workshop-volume-initialization",
+                        "resources": {
+                            "limits": {
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "memory": "1Gi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "runAsNonRoot": true
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/mnt",
+                                "name": "workshop-data"
+                            }
+                        ]
+                    }
+                ],
+                "nodeName": "educates-control-plane",
+                "preemptionPolicy": "PreemptLowerPriority",
+                "priority": 0,
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "fsGroup": 1,
+                    "supplementalGroups": [
+                        1
+                    ]
+                },
+                "serviceAccount": "solo-io-w05-7ctf",
+                "serviceAccountName": "solo-io-w05-7ctf",
+                "terminationGracePeriodSeconds": 30,
+                "tolerations": [
+                    {
+                        "effect": "NoExecute",
+                        "key": "node.kubernetes.io/not-ready",
+                        "operator": "Exists",
+                        "tolerationSeconds": 300
+                    },
+                    {
+                        "effect": "NoExecute",
+                        "key": "node.kubernetes.io/unreachable",
+                        "operator": "Exists",
+                        "tolerationSeconds": 300
+                    }
+                ],
+                "volumes": [
+                    {
+                        "name": "workshop-config",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "workshop-config"
+                        }
+                    },
+                    {
+                        "name": "workshop-theme",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "workshop-theme"
+                        }
+                    },
+                    {
+                        "name": "cluster-token",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "solo-io-w05-7ctf-token"
+                        }
+                    },
+                    {
+                        "name": "workshop-ca",
+                        "secret": {
+                            "defaultMode": 420,
+                            "items": [
+                                {
+                                    "key": "ca.crt",
+                                    "path": "ca.crt"
+                                }
+                            ],
+                            "secretName": "educates-ingress-ca"
+                        }
+                    },
+                    {
+                        "emptyDir": {},
+                        "name": "workshop-ca-trust"
+                    },
+                    {
+                        "emptyDir": {},
+                        "name": "workshop-data"
+                    },
+                    {
+                        "image": {
+                            "pullPolicy": "IfNotPresent",
+                            "reference": "ghcr.io/educates/extension-packages/kagent:1.0.2"
+                        },
+                        "name": "package-kagent"
+                    },
+                    {
+                        "name": "ssh-keys",
+                        "secret": {
+                            "defaultMode": 384,
+                            "secretName": "solo-io-w05-7ctf-ssh-keys"
+                        }
+                    },
+                    {
+                        "name": "cluster-pod-kubeconfig",
+                        "secret": {
+                            "defaultMode": 420,
+                            "items": [
+                                {
+                                    "key": "kubeconfig",
+                                    "path": "config"
+                                }
+                            ],
+                            "secretName": "solo-io-w05-7ctf-cluster"
+                        }
+                    },
+                    {
+                        "name": "cluster-pod-docker",
+                        "secret": {
+                            "defaultMode": 420,
+                            "items": [
+                                {
+                                    "key": "ca.pem",
+                                    "path": "ca.pem"
+                                },
+                                {
+                                    "key": "cert.pem",
+                                    "path": "cert.pem"
+                                },
+                                {
+                                    "key": "key.pem",
+                                    "path": "key.pem"
+                                }
+                            ],
+                            "secretName": "solo-io-w05-7ctf-cluster"
+                        }
+                    }
+                ]
+            },
+            "status": {
+                "allocatedResources": {
+                    "memory": "1Gi"
+                },
+                "conditions": [
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-19T16:56:26Z",
+                        "observedGeneration": 2,
+                        "status": "True",
+                        "type": "PodReadyToStartContainers"
+                    },
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-19T16:56:29Z",
+                        "observedGeneration": 2,
+                        "status": "True",
+                        "type": "Initialized"
+                    },
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-19T16:56:29Z",
+                        "observedGeneration": 2,
+                        "status": "True",
+                        "type": "Ready"
+                    },
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-19T16:56:29Z",
+                        "observedGeneration": 2,
+                        "status": "True",
+                        "type": "ContainersReady"
+                    },
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-19T16:56:26Z",
+                        "observedGeneration": 2,
+                        "status": "True",
+                        "type": "PodScheduled"
+                    }
+                ],
+                "containerStatuses": [
+                    {
+                        "allocatedResources": {
+                            "memory": "1Gi"
+                        },
+                        "containerID": "containerd://eae6b54d07ff9c415653e411bff1280ee59253ea3c7bfd35731bfe8a520ce6de",
+                        "image": "ghcr.io/educates/educates-base-environment:4.0.0-alpha.16",
+                        "imageID": "ghcr.io/educates/educates-base-environment@sha256:2c71c61d162f28f5fedabfce0e1a36d4f36f1f863b887a90f40b70b168606d8b",
+                        "lastState": {},
+                        "name": "workshop",
+                        "ready": true,
+                        "resources": {
+                            "limits": {
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "memory": "1Gi"
+                            }
+                        },
+                        "restartCount": 0,
+                        "started": true,
+                        "state": {
+                            "running": {
+                                "startedAt": "2026-12-19T16:56:29Z"
+                            }
+                        },
+                        "user": {
+                            "linux": {
+                                "gid": 0,
+                                "supplementalGroups": [
+                                    0,
+                                    1,
+                                    2375
+                                ],
+                                "uid": 1001
+                            }
+                        },
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/opt/eduk8s/config",
+                                "name": "workshop-config"
+                            },
+                            {
+                                "mountPath": "/opt/eduk8s/theme",
+                                "name": "workshop-theme"
+                            },
+                            {
+                                "mountPath": "/etc/pki",
+                                "name": "workshop-ca-trust"
+                            },
+                            {
+                                "mountPath": "/home/eduk8s",
+                                "name": "workshop-data"
+                            },
+                            {
+                                "mountPath": "/opt/assets",
+                                "name": "workshop-data"
+                            },
+                            {
+                                "mountPath": "/opt/packages",
+                                "name": "workshop-data"
+                            },
+                            {
+                                "mountPath": "/opt/git/repositories",
+                                "name": "workshop-data"
+                            },
+                            {
+                                "mountPath": "/opt/packages/kagent",
+                                "name": "package-kagent",
+                                "readOnly": true,
+                                "recursiveReadOnly": "Disabled"
+                            },
+                            {
+                                "mountPath": "/opt/ssh-keys",
+                                "name": "ssh-keys",
+                                "readOnly": true,
+                                "recursiveReadOnly": "Disabled"
+                            },
+                            {
+                                "mountPath": "/opt/kubeconfig",
+                                "name": "cluster-pod-kubeconfig",
+                                "readOnly": true,
+                                "recursiveReadOnly": "Disabled"
+                            },
+                            {
+                                "mountPath": "/opt/cluster-pod/docker",
+                                "name": "cluster-pod-docker",
+                                "readOnly": true,
+                                "recursiveReadOnly": "Disabled"
+                            }
+                        ]
+                    }
+                ],
+                "hostIP": "172.18.0.2",
+                "hostIPs": [
+                    {
+                        "ip": "172.18.0.2"
+                    }
+                ],
+                "initContainerStatuses": [
+                    {
+                        "allocatedResources": {
+                            "memory": "1Gi"
+                        },
+                        "containerID": "containerd://b2f5a9feab0858c96635c2692845e5fc6c8ae1bfb469035148438717ba4c19f6",
+                        "image": "ghcr.io/educates/educates-base-environment:4.0.0-alpha.16",
+                        "imageID": "ghcr.io/educates/educates-base-environment@sha256:2c71c61d162f28f5fedabfce0e1a36d4f36f1f863b887a90f40b70b168606d8b",
+                        "lastState": {},
+                        "name": "ca-trust-store-initialization",
+                        "ready": true,
+                        "resources": {
+                            "limits": {
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "memory": "1Gi"
+                            }
+                        },
+                        "restartCount": 0,
+                        "started": false,
+                        "state": {
+                            "terminated": {
+                                "containerID": "containerd://b2f5a9feab0858c96635c2692845e5fc6c8ae1bfb469035148438717ba4c19f6",
+                                "exitCode": 0,
+                                "finishedAt": "2026-12-19T16:56:27Z",
+                                "reason": "Completed",
+                                "startedAt": "2026-12-19T16:56:26Z"
+                            }
+                        },
+                        "user": {
+                            "linux": {
+                                "gid": 0,
+                                "supplementalGroups": [
+                                    0,
+                                    1
+                                ],
+                                "uid": 0
+                            }
+                        },
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/etc/pki/ca-trust/source/anchors/Cluster_Ingress_CA.pem",
+                                "name": "workshop-ca"
+                            },
+                            {
+                                "mountPath": "/mnt",
+                                "name": "workshop-ca-trust"
+                            }
+                        ]
+                    },
+                    {
+                        "allocatedResources": {
+                            "memory": "1Gi"
+                        },
+                        "containerID": "containerd://edb49bc7ddeec3e028c475a185132a0d8bd4620ccdb957fab9fc13e1d5882c35",
+                        "image": "ghcr.io/educates/educates-base-environment:4.0.0-alpha.16",
+                        "imageID": "ghcr.io/educates/educates-base-environment@sha256:2c71c61d162f28f5fedabfce0e1a36d4f36f1f863b887a90f40b70b168606d8b",
+                        "lastState": {},
+                        "name": "workshop-volume-initialization",
+                        "ready": true,
+                        "resources": {
+                            "limits": {
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "memory": "1Gi"
+                            }
+                        },
+                        "restartCount": 0,
+                        "started": false,
+                        "state": {
+                            "terminated": {
+                                "containerID": "containerd://edb49bc7ddeec3e028c475a185132a0d8bd4620ccdb957fab9fc13e1d5882c35",
+                                "exitCode": 0,
+                                "finishedAt": "2026-12-19T16:56:28Z",
+                                "reason": "Completed",
+                                "startedAt": "2026-12-19T16:56:28Z"
+                            }
+                        },
+                        "user": {
+                            "linux": {
+                                "gid": 0,
+                                "supplementalGroups": [
+                                    0,
+                                    1,
+                                    2375
+                                ],
+                                "uid": 1001
+                            }
+                        },
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/mnt",
+                                "name": "workshop-data"
+                            }
+                        ]
+                    }
+                ],
+                "observedGeneration": 2,
+                "phase": "Running",
+                "podIP": "10.244.0.130",
+                "podIPs": [
+                    {
+                        "ip": "10.244.0.130"
+                    }
+                ],
+                "qosClass": "Burstable",
+                "resources": {
+                    "limits": {
+                        "memory": "1Gi"
+                    },
+                    "requests": {
+                        "memory": "1Gi"
+                    }
+                },
+                "startTime": "2026-12-19T16:56:26Z"
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

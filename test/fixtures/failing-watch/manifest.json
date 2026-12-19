@@ -1,0 +1,92 @@
+{
+  "scenario": "failing-watch",
+  "context": "kind-educates",
+  "recordedAt": "2026-12-19T16:36:12.018Z",
+  "commands": [
+    {
+      "id": "config.current-context",
+      "call": "config",
+      "args": [
+        "config",
+        "current-context"
+      ],
+      "stdout": "config.current-context.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "config.get-contexts",
+      "call": "config",
+      "args": [
+        "config",
+        "get-contexts",
+        "-o",
+        "name"
+      ],
+      "stdout": "config.get-contexts.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.trainingportals",
+      "call": "list-after",
+      "args": [
+        "get",
+        "trainingportals.training.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.trainingportals.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": "E1219 17:36:12.150311   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.150514   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.151610   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.151737   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.152845   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.152970   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.154067   91792 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nThe connection to the server 127.0.0.1:1 was refused - did you specify the right host or port?\n"
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.trainingportals",
+      "call": "list-before",
+      "args": [
+        "get",
+        "trainingportals.training.educates.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.trainingportals.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": "E1219 17:36:12.092828   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.093004   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.094108   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.094199   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.095383   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.095470   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.096600   91774 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nThe connection to the server 127.0.0.1:1 was refused - did you specify the right host or port?\n"
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "watch.trainingportals",
+      "call": "watch",
+      "args": [
+        "get",
+        "trainingportals.training.educates.dev",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.trainingportals.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": "E1219 17:36:12.121336   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.121508   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.122672   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.122782   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.123916   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.124004   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nE1219 17:36:12.125138   91783 memcache.go:381] \"Couldn't get current server API group list\" err=\"Get \\\"https://127.0.0.1:1/api?timeout=32s\\\": dial tcp 127.0.0.1:1: connect: connection refused\"\nThe connection to the server 127.0.0.1:1 was refused - did you specify the right host or port?\n"
+      },
+      "endedByCapture": false
+    }
+  ]
+}

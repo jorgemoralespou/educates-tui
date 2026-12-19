@@ -1,0 +1,2 @@
+# The admin credentials Secret fixture holds fake values made by hand for the tests.
+test/fixtures/hand-made/training-portal-admin-credentials.json:generic-password:4

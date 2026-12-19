@@ -1,0 +1,93 @@
+{
+  "scenario": "no-educates-install",
+  "context": "kind-educates",
+  "recordedAt": "2026-12-19T16:41:17.074Z",
+  "note": "Recorded on a cluster that has Educates 4, against the API group config.educates-missing.dev, which doesn't exist, so kubectl gives the same discovery error a cluster without the Educates CRDs gives, with that resource name.",
+  "commands": [
+    {
+      "id": "config.current-context",
+      "call": "config",
+      "args": [
+        "config",
+        "current-context"
+      ],
+      "stdout": "config.current-context.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "config.get-contexts",
+      "call": "config",
+      "args": [
+        "config",
+        "get-contexts",
+        "-o",
+        "name"
+      ],
+      "stdout": "config.get-contexts.out",
+      "exit": {
+        "code": 0,
+        "signal": null,
+        "stderr": ""
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-after.educatesclusterconfigs",
+      "call": "list-after",
+      "args": [
+        "get",
+        "educatesclusterconfigs.config.educates-missing.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-after.educatesclusterconfigs.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": "error: the server doesn't have a resource type \"educatesclusterconfigs\" in group \"config.educates-missing.dev\"\n"
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "list-before.educatesclusterconfigs",
+      "call": "list-before",
+      "args": [
+        "get",
+        "educatesclusterconfigs.config.educates-missing.dev",
+        "-o",
+        "json"
+      ],
+      "stdout": "list-before.educatesclusterconfigs.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": "error: the server doesn't have a resource type \"educatesclusterconfigs\" in group \"config.educates-missing.dev\"\n"
+      },
+      "endedByCapture": false
+    },
+    {
+      "id": "watch.educatesclusterconfigs",
+      "call": "watch",
+      "args": [
+        "get",
+        "educatesclusterconfigs.config.educates-missing.dev",
+        "--watch",
+        "--output-watch-events",
+        "-o",
+        "json"
+      ],
+      "stdout": "watch.educatesclusterconfigs.out",
+      "exit": {
+        "code": 1,
+        "signal": null,
+        "stderr": "error: the server doesn't have a resource type \"educatesclusterconfigs\" in group \"config.educates-missing.dev\"\n"
+      },
+      "endedByCapture": false
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "v1",
+            "count": 5,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-19T16:58:23Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{cluster}",
+                "kind": "Pod",
+                "name": "kagent-lck5z",
+                "namespace": "cluster-pool-pods",
+                "resourceVersion": "1444815",
+                "uid": "030ac0b0-7ec2-41db-b0e9-09b679d54ae5"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-19T16:58:31Z",
+            "message": "Readiness probe errored and resulted in unknown state: rpc error: code = Canceled desc = context canceled",
+            "metadata": {
+                "creationTimestamp": "2026-12-19T16:58:23Z",
+                "name": "kagent-lck5z.18f2b62c9380331f",
+                "namespace": "cluster-pool-pods",
+                "resourceVersion": "2392407",
+                "uid": "d221761b-3eeb-41c0-a026-c19e4fefa593"
+            },
+            "reason": "Unhealthy",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "educates-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "educates-control-plane"
+            },
+            "type": "Warning"
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
