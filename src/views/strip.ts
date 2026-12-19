@@ -1,6 +1,20 @@
-import { type Frame, type Rect, type StyleInput, type Theme, text, truncate, widthOf } from "tui"
+import { definePrimitive, type Frame, type Rect, type StyleInput, type Theme, text, truncate, widthOf } from "tui"
 import type { Health, Store } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
+
+/** The strip's node id: no kind's, so no other node's id clashes with it. */
+export const STRIP = "Health"
+
+/**
+ * A part that takes the focus, from `Tab` or a click, and draws what its body draws. It has no
+ * keys of its own, so every key reaches the app's.
+ */
+const Strip = definePrimitive({
+  name: "strip",
+  state: () => ({}),
+  api: () => ({}),
+  slots: (slot, Root) => ({ Root, Content: slot("content", { focusable: true }) }),
+})
 
 /** What a missing value shows. */
 const NONE = "–"
@@ -81,22 +95,32 @@ function drawRuns(frame: Frame, x: number, clip: Rect, runs: readonly Run[]) {
 
 /**
  * Draws the strip: the context in view, then the installer resources' health or that the context
- * has no Educates 4 install, and at its right end the mark of any watch retrying.
+ * has no Educates 4 install, and at its right end the mark of any watch retrying. Drawn before
+ * the tree, it comes before it in the `Tab` cycle. It takes the focus while there is an install
+ * whose details to show, and says whether it has it.
  */
-export function drawStrip(frame: Frame, rect: Rect, context: string, store: Store) {
-  const mark = retryMark(store)
-  const markAt = rect.x + rect.columns - 1 - widthOf(mark)
-  // The line's own text stops a column short of the mark.
-  const line = { ...rect, x: rect.x + 1, columns: Math.max(0, markAt - rect.x - 2) }
-  const runs: Run[] = [{ text: `context ${context}` }]
+export function drawStrip(frame: Frame, rect: Rect, context: string, store: Store): boolean {
   const install = store.install()
-  if (install === "not-installed") {
-    runs.push({ text: " · no Educates 4 install", style: frame.theme.warning })
-  } else if (install === "installed") {
-    runs.push(...healthRuns(frame.theme, store.health()))
-  }
-  drawRuns(frame, line.x, line, runs)
-  if (mark !== "") {
-    text(frame, markAt, rect.y, mark, phaseStyle(frame.theme, "failed"), rect)
-  }
+  let focused = false
+  Strip.Root(frame, { id: "strip", label: STRIP, focusable: install !== "not-installed" }, (root) =>
+    Strip.Content(root, rect, (part) => {
+      // Read while drawing, so what's drawn after the strip shows this frame's focus.
+      focused = part.focused
+      const mark = retryMark(store)
+      const markAt = rect.x + rect.columns - 1 - widthOf(mark)
+      // The line's own text stops a column short of the mark.
+      const line = { ...rect, x: rect.x + 1, columns: Math.max(0, markAt - rect.x - 2) }
+      const runs: Run[] = [{ text: `context ${context}`, style: focused ? frame.theme.highlight : undefined }]
+      if (install === "not-installed") {
+        runs.push({ text: " · no Educates 4 install", style: frame.theme.warning })
+      } else if (install === "installed") {
+        runs.push(...healthRuns(frame.theme, store.health()))
+      }
+      drawRuns(frame, line.x, line, runs)
+      if (mark !== "") {
+        text(frame, markAt, rect.y, mark, phaseStyle(frame.theme, "failed"), rect)
+      }
+    }),
+  )
+  return focused
 }

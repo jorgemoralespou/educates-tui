@@ -213,12 +213,13 @@ describe("the details pane", () => {
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 
-    app.press("tab")
+    // The strip comes before the tree in the cycle, so back to the tree is Shift+Tab.
+    app.press("shift+tab")
     assert.ok(help().startsWith(treeKeys), help())
     app.press("j")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
 
-    app.press("shift+tab")
+    app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
   })
 
@@ -267,7 +268,7 @@ describe("the details pane", () => {
     assert.deepEqual(highlightedRows(app), ["Phase Running"])
 
     app.press("end")
-    app.press("tab")
+    app.press("shift+tab")
     app.press("j")
     app.press("tab")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")

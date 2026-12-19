@@ -18,7 +18,7 @@ import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
-import { drawStrip } from "./strip.ts"
+import { drawStrip, STRIP } from "./strip.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
@@ -131,6 +131,8 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
 /** The app: what `runApp` or `createTestApp` runs. */
 export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
+  /** Whether the details pane shows the strip: from when the strip takes the focus until the tree does. */
+  let stripSelected = false
   const tree = createPortalTree(options.store)
   const pods = createPodsTab(options)
   const details = createDetailsPane(options.store, pods)
@@ -218,7 +220,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
-    drawStrip(frame, strip, options.context, options.store)
+    if (drawStrip(frame, strip, options.context, options.store)) {
+      stripSelected = true
+    }
     if (options.store.install() === "not-installed") {
       // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
       tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
@@ -227,7 +231,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
       const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
       if (treePane && detailsPane) {
         tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
-        details.draw(frame, detailsPane, tree.selected())
+        if (tree.focused()) {
+          stripSelected = false
+        }
+        details.draw(frame, detailsPane, stripSelected ? STRIP : tree.selected())
       }
     }
     drawBox(frame.cells, stream, { title: "Activity", style: muted })

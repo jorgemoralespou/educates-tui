@@ -358,7 +358,7 @@ describe("the Pods tab", () => {
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
     assert.equal(title(app), "TrainingPortal solo-io", "j and k leave the tree where it is")
 
-    app.press("tab")
+    app.press("shift+tab")
     assert.ok(help().startsWith("k move up"), help())
   })
 

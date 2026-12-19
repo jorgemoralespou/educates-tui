@@ -285,7 +285,7 @@ describe("the YAML tab's scrolling", () => {
     app.press("1")
     app.press("4")
     assert.equal(tabRows(app)[0], "metadata:", "the YAML keeps its place across the tabs")
-    app.press("tab")
+    app.press("shift+tab")
     app.press("j")
     assert.equal(tabRows(app)[0], "apiVersion: training.educates.dev/v1beta1")
     assert.equal(tabRows(app)[1], "kind: WorkshopEnvironment")

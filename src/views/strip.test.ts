@@ -76,6 +76,22 @@ function strip(app: TestApp) {
   return app.screen()[0] ?? ""
 }
 
+/** The details pane's title, in the top border of the explorer's second box. */
+function detailsTitle(app: TestApp) {
+  const top = app.screen()[1] ?? ""
+  const corner = top.indexOf("╭", 1)
+  assert.ok(corner > 0, "the explorer's top row has two boxes")
+  return top
+    .slice(corner)
+    .replace(/^╭─*\s*/, "")
+    .replace(/\s*─*╮$/, "")
+}
+
+/** Whether the strip is drawn as having the focus: its context in the highlight. */
+function stripHighlighted(app: TestApp) {
+  return app.cell(1, 0).inverse
+}
+
 /** The cell of the strip where its word `word` starts. */
 function wordCell(app: TestApp, word: string) {
   const at = ` ${strip(app)} `.indexOf(` ${word} `)
@@ -144,6 +160,41 @@ describe("the strip", () => {
 
     flip.releaseThrough((document) => document === flips[2])
     assert.equal(wordCell(app, "lookup").fg, GREEN)
+  })
+
+  test("joins the Tab cycle before the tree, and the details pane shows it while it is selected", async () => {
+    const { app } = await open("healthy-install", undefined, 120)
+    assert.equal(detailsTitle(app), "Details")
+    assert.equal(stripHighlighted(app), false, "the tree has the focus first")
+
+    app.press("shift+tab")
+    assert.equal(stripHighlighted(app), true)
+    assert.equal(detailsTitle(app), "Health")
+    app.press("tab")
+    assert.equal(stripHighlighted(app), false)
+    assert.equal(detailsTitle(app), "Details", "the tree takes the selection back with the focus")
+    app.press("j")
+    assert.equal(detailsTitle(app), "TrainingPortal solo-io")
+
+    app.press("tab")
+    app.press("tab")
+    assert.equal(stripHighlighted(app), true, "Tab goes round from the details pane to the strip")
+    assert.equal(detailsTitle(app), "Health")
+    app.press("shift+tab")
+    assert.equal(stripHighlighted(app), false)
+    assert.equal(detailsTitle(app), "Health", "the details pane keeps the strip with the focus")
+  })
+
+  test("is selected by a click, and the tree by a click on one of its rows", async () => {
+    const { app } = await open("healthy-install", undefined, 120)
+    app.click(20, 0)
+    assert.equal(stripHighlighted(app), true)
+    assert.equal(detailsTitle(app), "Health")
+    const portal = app.find("solo-io")
+    assert.ok(portal)
+    app.click(portal.x, portal.y)
+    assert.equal(stripHighlighted(app), false)
+    assert.equal(detailsTitle(app), "TrainingPortal solo-io")
   })
 
   test("is marked while a watch is retrying, in a failing watch's colour, until it recovers", async () => {

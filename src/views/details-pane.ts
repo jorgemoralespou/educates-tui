@@ -5,6 +5,7 @@ import type { Details, SessionCount, Store } from "../store/store.ts"
 import { age } from "./age.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
+import { STRIP } from "./strip.ts"
 import { yamlOf, yamlRows } from "./yaml.ts"
 
 /** The details pane's tabs. Events come later. */
@@ -279,7 +280,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     tabs = tabsOf(details)
     // A node without the open tab shows its first, and the open tab comes back with a node that has it.
     shown = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
-    const title = details ? `${details.kind} ${details.name}` : "Details"
+    const title = selected === STRIP ? STRIP : details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
     Tabs.Root(
