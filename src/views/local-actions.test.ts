@@ -139,6 +139,20 @@ describe("y copies", () => {
     assert.equal(helpLine(app), "Nothing to copy here.")
   })
 
+  test("nothing while the strip has the focus, and a field of its Status from the details pane", async () => {
+    const { app, runner } = await open("healthy-install", "darwin")
+    runner.on("pbcopy").returns("")
+    press(app, "shift+tab", "y")
+    await flush()
+    assert.deepEqual(runner.stdin, [])
+    assert.equal(helpLine(app), "Nothing to copy here.")
+
+    press(app, "shift+tab", "y")
+    await flush()
+    assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "Ready" }])
+    assert.equal(helpLine(app), "Copied EducatesClusterConfig.")
+  })
+
   test("the highlighted field's value while the details pane has the focus", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
@@ -221,10 +235,10 @@ describe("o opens", () => {
     assert.ok(runner.started.includes("open https://educates.dev/workshops/kagent"))
   })
 
-  test("nothing on an environment, a root or a workshop without a URL, and says there is no URL", async () => {
+  test("nothing on an environment, a root, a workshop without a URL or the strip, and says there is no URL", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     const opened = () => runner.started.filter((line) => line.startsWith("open "))
-    for (const keys of [["o"], ["j", "j", "o"], ["end", "l", "j", "o"]]) {
+    for (const keys of [["o"], ["j", "j", "o"], ["end", "l", "j", "o"], ["shift+tab", "o"]]) {
       press(app, ...keys)
       await flush()
       assert.deepEqual(opened(), [])
