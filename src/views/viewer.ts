@@ -406,8 +406,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     } else if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
-      // A pod watch waiting to try again would start once more after the runner stopped it.
+      // A watch waiting to try again would start once more after the runner stopped it.
       pods.end()
+      options.sources?.stop()
       options.runner.stopAll()
       options.quit()
     } else {

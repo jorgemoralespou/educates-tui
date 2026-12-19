@@ -26,9 +26,13 @@ const app = runApp({
     quit: () => app.stop(),
     redraw: () => app.redraw(),
   }),
-  // A closed pane or a kill ends the app without its keys: the subprocesses stop all the same.
-  onSignal: () => runner.stopAll(),
+  // A closed pane or a kill ends the app without its keys: the watches and subprocesses stop all the same.
+  onSignal: () => {
+    sources.stop()
+    runner.stopAll()
+  },
 })
 const code = await app.done()
+sources.stop()
 runner.stopAll()
 process.exit(code)

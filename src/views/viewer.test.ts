@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
-import { describe, test } from "node:test"
+import { afterEach, describe, mock, test } from "node:test"
 import { createTestApp, runApp } from "tui"
 import { launch } from "../launch.ts"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
+import { flush, playScenario } from "../runner/scenario.ts"
+import { RESOURCES, startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
 
@@ -31,6 +33,8 @@ async function open(argv: string[], runner = kubeconfig(), size = { columns: 100
 }
 
 describe("the viewer", () => {
+  afterEach(() => mock.timers.reset())
+
   test("launches on the current context and names it in the strip", async () => {
     const { app } = await open([])
     assert.match(app.screen()[0] ?? "", /\bkind-educates\b/)
@@ -102,6 +106,27 @@ describe("the viewer", () => {
       assert.equal(quits(), 1)
     })
   }
+
+  test("q stops the watches waiting to try again, so none starts once the app has quit", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const runner = createFakeRunner()
+    // Every list fails as kubectl does when it can't reach the API server, and waits to try again.
+    const scenario = playScenario(runner, "failing-watch")
+    for (const { resource } of RESOURCES) {
+      runner.on(scenario.line(["get", resource, "-o", "json"])).fails("error: the server is unreachable\n", 1)
+    }
+    const store = createStore(scenario.context)
+    const sources = startSources({ runner, context: scenario.context, store })
+    const viewer = createViewer({ runner, context: scenario.context, store, sources, quit: () => {}, redraw: () => {} })
+    const app = createTestApp({ ...viewer, columns: 100, rows: 30 })
+    await flush()
+    const started = runner.started.length
+
+    app.press("q")
+    mock.timers.tick(60_000)
+    await flush()
+    assert.deepEqual(runner.started.slice(started), [])
+  })
 
   test("asks the terminal for mouse clicks and the wheel, without motion", async () => {
     const launched = await launch([], kubeconfig())
