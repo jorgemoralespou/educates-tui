@@ -179,6 +179,20 @@ describe("the details pane", () => {
     ])
   })
 
+  test("moves a session's age on as time passes, with no key pressed", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-19T17:01:40Z") })
+    const { app, scenario } = await open("session-lifecycle")
+    const allocations = scenario.documents.filter((document) => document.watch === "watch.workshopallocations")
+    scenario.releaseThrough((document) => document === allocations[3])
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+      app.press(key)
+    }
+    assert.ok(pane(app).includes("Age 5m"), pane(app).join("\n"))
+    t.mock.timers.tick(60_000)
+    await flush()
+    assert.ok(pane(app).includes("Age 6m"), pane(app).join("\n"))
+  })
+
   test("shows a workshop's title, difficulty, duration, URL, the portals listing it and the environments running it", async () => {
     const { app, scenario } = await open("throwaway-environments", { columns: 120, rows: 40 })
     scenario.release()

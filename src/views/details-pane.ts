@@ -100,6 +100,8 @@ export interface DetailsPane {
   tab(): TabName
   /** The tabs of the node drawn last, in their order. */
   tabs(): TabName[]
+  /** Whether the tab drawn last shows an age, which moves on with the clock: a session's Status, or the Pods tab. */
+  showsAge(): boolean
   /** Whether the details pane has the focus: its Status, its Events, its Pods or its YAML. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
@@ -298,6 +300,8 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   let hasFocus = false
   /** Whether the next draw gives the focus to the tab it opens: a tab opened while the pane had it. */
   let refocus = false
+  /** Whether the tab drawn last shows an age. */
+  let agesShown = false
   /** The node drawn last: another one starts at its first field, scrolled to the top. */
   let shownNode = ""
   /** The fields drawn last, and the index of the highlighted one. */
@@ -453,6 +457,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
     const body = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
+    agesShown = shownTab === "pods" || (shownTab === "status" && details?.kind === "WorkshopSession")
     if (shownTab === "pods") {
       pods.draw(frame, body, store.podScopes(selected))
       hasFocus = refocused(frame, "pods") || pods.focused()
@@ -518,6 +523,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     moveEvent: (key, direction) => shownTab === "events" && events.move(key, direction),
     tab: () => shownTab,
     tabs: () => tabs.map((candidate) => candidate.value),
+    showsAge: () => agesShown,
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
   }

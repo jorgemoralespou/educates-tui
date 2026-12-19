@@ -261,6 +261,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
   let reads = 0
   /** Moves the picker's highlight as the arrow key a key stands for does. */
   let moveInPicker: (key: Key) => boolean = () => false
+  /** The redraw due at the next whole second while an age is shown, so that it moves on. */
+  let ageTick: ReturnType<typeof setTimeout> | undefined
   /** What the last copy or open said, which the help line shows in place of the keys until the next key. */
   let message = ""
   options.store.listen(() => options.redraw())
@@ -446,6 +448,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     } else if (action === "quit") {
       // A watch waiting to try again would start once more after the runner stopped it.
       views.pods.end()
+      clearTimeout(ageTick)
       options.sources?.stop()
       options.runner.stopAll()
       options.quit()
@@ -554,6 +557,18 @@ export function createViewer(options: ViewerOptions): AppOptions {
     )
   }
 
+  /** Redraws at the next whole second, unless a redraw is already due then. */
+  function redrawAtNextSecond() {
+    if (ageTick === undefined) {
+      ageTick = setTimeout(() => {
+        ageTick = undefined
+        options.redraw()
+      }, 1000 - (Date.now() % 1000))
+      // It keeps nothing running on its own: the app's input does that.
+      ageTick.unref()
+    }
+  }
+
   function view(frame: Frame) {
     const shown = streamMode === "shown"
     const rows = split(frame.rect, "rows", shown ? [1, { grow: 1 }, { percent: 30, min: 6 }, 1] : [1, { grow: 1 }, 1])
@@ -587,6 +602,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
         }
         views.details.draw(frame, detailsPane, selectedNode())
         detailsDrawn = true
+        if (views.details.showsAge()) {
+          redrawAtNextSecond()
+        }
       }
     }
     if (streamPane) {
