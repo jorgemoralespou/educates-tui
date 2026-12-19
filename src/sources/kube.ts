@@ -4,8 +4,13 @@
  * types don't declare stay on the object for the views that show it whole.
  */
 
-/** The Educates kinds the tree and the details pane are made of. */
-export type Kind = "TrainingPortal" | "WorkshopEnvironment" | "WorkshopSession" | "WorkshopAllocation"
+/** The Educates kinds the store holds. */
+export type Kind =
+  | "TrainingPortal"
+  | "WorkshopEnvironment"
+  | "WorkshopSession"
+  | "WorkshopAllocation"
+  | "EducatesClusterConfig"
 
 export interface OwnerReference {
   kind?: string

@@ -125,6 +125,13 @@ export function createPortalTree(store: Store): PortalTree {
   let navigate: (key: Key) => boolean = () => false
 
   function draw(frame: Frame, rect: Rect) {
+    if (store.install() === "not-installed") {
+      // No tree is drawn, so it has no focus to give the keys.
+      hasFocus = false
+      text(frame, rect.x + 1, rect.y, "This context has no Educates 4 install.", frame.theme.warning, rect)
+      text(frame, rect.x + 1, rect.y + 1, "The app looks for one every 30 seconds.", frame.theme.muted, rect)
+      return
+    }
     const tree = store.tree()
     const { items, shown, parents } = build(tree)
     const opened = tree.portals.filter((portal) => !seen.has(portal.id)).map((portal) => portal.id)

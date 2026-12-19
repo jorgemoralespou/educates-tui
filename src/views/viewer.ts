@@ -11,13 +11,13 @@ import {
   type KeyHelpEntry,
   Listbox,
   split,
-  text,
   widthOf,
 } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
+import { drawStrip } from "./strip.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
@@ -176,13 +176,17 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
-    text(frame, strip.x + 1, strip.y, `context ${options.context}`)
-    const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
-    if (!treePane || !detailsPane) {
-      return
+    drawStrip(frame, strip, options.context, options.store)
+    if (options.store.install() === "not-installed") {
+      // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
+      tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
+    } else {
+      const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
+      if (treePane && detailsPane) {
+        tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
+        details.draw(frame, detailsPane, tree.selected())
+      }
     }
-    tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
-    details.draw(frame, detailsPane, tree.selected())
     drawBox(frame.cells, stream, { title: "Activity", style: muted })
     drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help(focusedScope())))
     drawFullHelp(frame)
