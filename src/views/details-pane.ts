@@ -13,6 +13,7 @@ import {
 } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
+import type { VerticalArrow } from "./arrows.ts"
 import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
@@ -91,7 +92,7 @@ export interface DetailsPane {
    * Moves the Events tab's highlighted Event as the arrow key `direction` does, for a key that
    * stands for it; false when the Events tab isn't open.
    */
-  moveEvent(key: Key, direction: "up" | "down"): boolean
+  moveEvent(key: Key, direction: VerticalArrow): boolean
   /** The tab drawn last. */
   tab(): string
   /** Whether the details pane has the focus: its Status, its Events or its YAML. */

@@ -9,6 +9,7 @@ import {
   WORKSHOPS_ROOT,
 } from "../store/store.ts"
 import { NONE, plural } from "../words.ts"
+import type { ArrowDirection } from "./arrows.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** What the tree calls a node that isn't a resource: a root, or the group. Any other id is its own name. */
@@ -33,9 +34,6 @@ interface Shown {
 }
 
 type TreePart = Parameters<Parameters<typeof Tree.Root>[2]>[0]
-
-/** The arrow keys the tree moves by: right expands a branch and left collapses it. */
-export type ArrowDirection = "up" | "down" | "left" | "right"
 
 /** The explorer's tree, with the view state that keeps it in place while the store changes. */
 export interface PortalTree {

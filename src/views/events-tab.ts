@@ -1,5 +1,6 @@
 import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
 import type { Store, WarningEvent } from "../store/store.ts"
+import type { VerticalArrow } from "./arrows.ts"
 import { clock } from "./clock.ts"
 import { phaseStyle } from "./phase-style.ts"
 
@@ -10,7 +11,7 @@ export interface EventsTab {
   /** Whether the table of Events has the focus, as it was drawn last. */
   focused(): boolean
   /** Moves the highlighted Event as the arrow key `direction` does, for a key that stands for it. */
-  move(key: Key, direction: "up" | "down"): boolean
+  move(key: Key, direction: VerticalArrow): boolean
 }
 
 /** The cells between two columns. */

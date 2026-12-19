@@ -23,9 +23,10 @@ import type { Sources } from "../sources/sources.ts"
 import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
+import type { ArrowDirection, VerticalArrow } from "./arrows.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
-import { type ArrowDirection, createPortalTree } from "./portal-tree.ts"
+import { createPortalTree } from "./portal-tree.ts"
 import { createStreamPane } from "./stream-pane.ts"
 import { drawStrip } from "./strip.ts"
 
@@ -82,13 +83,13 @@ const MOVES = new Map<string, ArrowDirection>([
 ])
 
 /** The Events table's moves, by the action of the keys that stand for them. */
-const EVENT_MOVES = new Map<string, "up" | "down">([
+const EVENT_MOVES = new Map<string, VerticalArrow>([
   ["previous-event", "up"],
   ["next-event", "down"],
 ])
 
 /** The Pods table's moves, by the action of the keys that stand for them. */
-const POD_MOVES = new Map<string, "up" | "down">([
+const POD_MOVES = new Map<string, VerticalArrow>([
   ["previous-pod", "up"],
   ["next-pod", "down"],
 ])
@@ -108,7 +109,7 @@ const SCROLLS = new Map<string, number>([
 ])
 
 /** The picker's moves, by the action of the keys that stand for them. */
-const CONTEXT_MOVES = new Map<string, "up" | "down">([
+const CONTEXT_MOVES = new Map<string, VerticalArrow>([
   ["previous-context", "up"],
   ["next-context", "down"],
 ])

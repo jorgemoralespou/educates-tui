@@ -3,6 +3,7 @@ import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
+import type { VerticalArrow } from "./arrows.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 export interface PodsTabOptions {
@@ -24,7 +25,7 @@ export interface PodsTab {
   /** Whether the table of pods has the focus. */
   focused(): boolean
   /** Moves the highlighted pod as the arrow key `direction` does, for a key that stands for it. */
-  move(key: Key, direction: "up" | "down"): boolean
+  move(key: Key, direction: VerticalArrow): boolean
 }
 
 /** The cells between two columns. */
