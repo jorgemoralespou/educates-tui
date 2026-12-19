@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
+import { load } from "js-yaml"
 import { createTestApp } from "tui"
 import { createFakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario } from "../runner/scenario.ts"
+import { flush, playScenario, type WatchDocument } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -52,6 +54,26 @@ function tabRows(app: TestApp) {
   const right = (screen[1] ?? "").length - 3
   return screen.slice(4, bottom).map((line) => line.slice(left + 2, right).trimEnd())
 }
+
+type RecordedObject = WatchDocument["object"]
+
+/** The object named `name` in a scenario's recorded list of `resource`, before the watches started. */
+function listed(scenario: string, resource: string, name: string): RecordedObject {
+  const file = new URL(`../../test/fixtures/${scenario}/list-before.${resource}.out`, import.meta.url)
+  const list = JSON.parse(readFileSync(file, "utf8")) as { items: RecordedObject[] }
+  const object = list.items.find((item) => item.metadata.name === name)
+  assert.ok(object, `${scenario} lists ${resource} ${name}`)
+  return object
+}
+
+/** A recorded object as the YAML tab shows it: without its managed fields. */
+function withoutManagedFields(object: RecordedObject) {
+  const { managedFields: _managedFields, ...metadata } = object.metadata
+  return { ...object, metadata }
+}
+
+/** A screen wide and tall enough for an object's whole YAML, its longest annotation unwrapped. */
+const WHOLE = { columns: 2400, rows: 200 }
 
 describe("the YAML tab", () => {
   test("4 opens it, showing the selected portal as kubectl prints it", async () => {
@@ -113,5 +135,54 @@ describe("the YAML tab", () => {
       "    url: https://solo-io-ui.default.educates.test",
       "",
     ])
+  })
+
+  test("shows a portal whole, the fields its type doesn't declare included", async () => {
+    const { app } = await open("healthy-install", WHOLE)
+    app.press("j")
+    app.press("4")
+    const expected = listed("healthy-install", "trainingportals", "solo-io")
+    assert.deepEqual(load(tabRows(app).join("\n")), expected)
+  })
+
+  test("shows an environment whole", async () => {
+    const { app } = await open("healthy-install", WHOLE)
+    app.press("j")
+    app.press("j")
+    app.press("4")
+    const expected = listed("healthy-install", "workshopenvironments", "solo-io-w01")
+    assert.deepEqual(load(tabRows(app).join("\n")), expected)
+  })
+
+  test("shows a session whole, without the managed fields its watch event carries", async () => {
+    const { app, scenario } = await open("session-lifecycle", WHOLE)
+    const added = scenario.documents.find((document) => document.watch === "watch.workshopsessions")
+    assert.ok(added)
+    const recorded = added.value.object
+    assert.ok(Array.isArray(recorded.metadata.managedFields), "the recorded session carries its managed fields")
+    scenario.releaseThrough((document) => document === added)
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l", "4"]) {
+      app.press(key)
+    }
+    const rows = tabRows(app)
+    assert.ok(!rows.some((row) => row.includes("managedFields") || row.includes("f:metadata")), "no managed field is shown")
+    assert.deepEqual(load(rows.join("\n")), withoutManagedFields(recorded))
+  })
+
+  test("a click opens it, and 1 goes back to the Status", async () => {
+    const { app } = await open("healthy-install")
+    app.press("j")
+    const tab = app.find("YAML")
+    assert.ok(tab)
+    app.click(tab.x + 1, tab.y)
+    assert.equal(tabRows(app)[0], "apiVersion: training.educates.dev/v1beta1")
+    app.press("1")
+    assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
+  })
+
+  test("asks for a portal, an environment or a session while the root is selected", async () => {
+    const { app } = await open("healthy-install")
+    app.press("4")
+    assert.equal(tabRows(app)[0], "Select a portal, an environment or a session to see its YAML.")
   })
 })
