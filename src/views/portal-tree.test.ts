@@ -322,6 +322,58 @@ describe("the Portals tree", () => {
     assert.ok(!shows(app, "lab-a01-kagent-getting-started"))
   })
 
+  test("shows an Environments without a portal group only while such an environment exists, open when it appears", async () => {
+    const { app, scenario } = await open("throwaway-environments", { columns: 200, rows: 40 })
+    assert.ok(!shows(app, "Environments without a portal"))
+    assert.equal(rows(app)[13], "▸ Workshops")
+
+    scenario.release()
+    assert.deepEqual(rows(app).slice(12, 17), [
+      "      solo-io-w11  0 of 2  lab-c02-delegate-from-a-coding-agent",
+      "▾ Environments without a portal",
+      "    educates-tui-fixture-failing  0 of –  educates-tui-missing-workshop",
+      "    educates-tui-fixture-orphan  0 of –  lab-a01-llm-consumption",
+      "▸ Workshops",
+    ])
+    const failing = app.find("educates-tui-fixture-failing")
+    assert.ok(failing)
+    assert.equal(app.cell(failing.x, failing.y).fg, 3, "a Pending environment is progressing")
+
+    // An environment without a portal holds its sessions, as a portal's does. No recording has
+    // one: this session is made from a portal's.
+    const session = first(playScenario(createFakeRunner(), "session-lifecycle"), "watch.workshopsessions").value
+    scenario.print("watch.workshopsessions", {
+      type: "ADDED",
+      object: {
+        ...session.object,
+        metadata: {
+          ...session.object.metadata,
+          name: "educates-tui-fixture-orphan-a1b2",
+          labels: { "training.educates.dev/environment.name": "educates-tui-fixture-orphan" },
+        },
+      },
+    })
+    assert.equal(rows(app)[15], "  ▸ educates-tui-fixture-orphan  1 starting of –  lab-a01-llm-consumption")
+  })
+
+  test("moves a deleted environment's selection to the group, and the group's to the Portals root once it goes", async () => {
+    const { app, scenario } = await open("failing-environment", { columns: 180, rows: 40 })
+    assert.equal(rows(app)[13], "▾ Environments without a portal")
+    const orphan = app.find("educates-tui-fixture-orphan")
+    assert.ok(orphan)
+    app.click(orphan.x + 2, orphan.y)
+    assert.match(highlighted(app) ?? "", /^educates-tui-fixture-orphan /)
+
+    scenario.releaseThrough((document) => document.value.type === "DELETED")
+    assert.equal(highlighted(app), "▾ Environments without a portal")
+    assert.ok(!shows(app, "educates-tui-fixture-orphan"))
+
+    scenario.release()
+    assert.ok(!shows(app, "Environments without a portal"))
+    assert.equal(highlighted(app), "▾ Portals")
+    assert.equal(rows(app)[13], "▸ Workshops")
+  })
+
   test("lists the tree's keys in the full help", async () => {
     const { app } = await open("healthy-install")
     app.press("?")
