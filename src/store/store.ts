@@ -50,18 +50,44 @@ export interface Change {
   name: string
 }
 
+/**
+ * Where a kind's watch stands: starting until its first list is in, live while it runs, retrying
+ * after a failure, or not installed when the server doesn't have the resource type.
+ */
+export type WatchState =
+  | { state: "starting" }
+  | { state: "live" }
+  | {
+      state: "retrying"
+      /** kubectl's error, on one line. */
+      error: string
+      /** When the next attempt starts, in milliseconds since the epoch. */
+      nextAttempt: number
+    }
+  | { state: "not-installed" }
+
+/** A kind's watch and its state. */
+export interface WatchStatus {
+  kind: Kind
+  state: WatchState
+}
+
 /** What the cluster holds, as the watches report it, and the selectors the views draw from. */
 export interface Store {
   /** Applies a kind's list: the first seeds the store. */
   applyList(kind: Kind, objects: readonly KubeObject[]): void
   /** Applies one watch event of a kind. */
   applyEvent(kind: Kind, event: WatchEvent): void
+  /** Applies the state of a kind's watch. */
+  applyWatchState(kind: Kind, state: WatchState): void
+  /** Each watch's state, in the order the watches first reported one. */
+  watches(): readonly WatchStatus[]
   /** The tree of portals, environments and sessions. */
   tree(): Tree
   /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
-   * a kind's first list, which seeds the store. A document that changes nothing calls it not at all.
-   * The store has one listener: this one replaces any before it.
+   * a kind's first list, which seeds the store, nor for a watch's state. A document that changes
+   * nothing calls it not at all. The store has one listener: this one replaces any before it.
    */
   listen(listener: (changes: readonly Change[]) => void): void
 }
@@ -100,6 +126,7 @@ function portalOf(environment: KubeObject) {
 
 export function createStore(): Store {
   const held = new Map<Kind, Map<string, KubeObject>>()
+  const watchStates = new Map<Kind, WatchState>()
   let listener: (changes: readonly Change[]) => void = () => {}
 
   function heldOf(kind: Kind) {
@@ -210,6 +237,11 @@ export function createStore(): Store {
         listener([change])
       }
     },
+    applyWatchState: (kind, state) => {
+      watchStates.set(kind, state)
+      listener([])
+    },
+    watches: () => [...watchStates].map(([kind, state]) => ({ kind, state })),
     tree,
     listen: (next) => {
       listener = next

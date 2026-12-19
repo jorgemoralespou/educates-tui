@@ -8,6 +8,8 @@ const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "TrainingPortal", resource: "trainingportals.training.educates.dev" },
   { kind: "WorkshopEnvironment", resource: "workshopenvironments.training.educates.dev" },
   { kind: "WorkshopSession", resource: "workshopsessions.training.educates.dev" },
+  // A context has an Educates 4 install when this resource type exists.
+  { kind: "EducatesClusterConfig", resource: "educatesclusterconfigs.config.educates.dev" },
 ]
 
 export interface SourcesOptions {
@@ -35,6 +37,7 @@ export function startSources(options: SourcesOptions): Sources {
   }
 
   async function watch(kind: Kind, resource: string) {
+    options.store.applyWatchState(kind, { state: "starting" })
     const documents: string[] = []
     const listed = createDocumentSplitter((document) => documents.push(document))
     const list = await kubectl(["get", resource, "-o", "json"], (chunk) => listed.push(chunk)).exited
@@ -52,6 +55,7 @@ export function startSources(options: SourcesOptions): Sources {
       }
     })
     kubectl(["get", resource, "--watch", "--output-watch-events", "-o", "json"], (chunk) => events.push(chunk))
+    options.store.applyWatchState(kind, { state: "live" })
   }
 
   for (const { kind, resource } of RESOURCES) {

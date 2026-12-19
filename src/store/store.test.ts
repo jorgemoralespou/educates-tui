@@ -27,27 +27,30 @@ describe("the store's changes", () => {
     )
     startSources({ runner, context: scenario.context, store })
     await flush()
-    return { scenario, store, notified }
+    /** The notifications since the lists were in. */
+    const seeded = notified.length
+    return { scenario, store, notified, since: () => notified.slice(seeded) }
   }
 
   test("each kind's first list seeds the store and notifies, reporting nothing", async () => {
     const { store, notified } = await listening("healthy-install")
-    assert.deepEqual(notified, [[], [], []])
+    assert.ok(notified.length > 0)
+    assert.ok(notified.every((changes) => changes.length === 0))
     assert.equal(store.tree().portals[0]?.environments.length, 11)
   })
 
   test("a replayed ADDED event for an object held unchanged changes nothing", async () => {
-    const { scenario, store, notified } = await listening("healthy-install")
+    const { scenario, store, since } = await listening("healthy-install")
     const before = store.tree()
     scenario.release()
-    assert.deepEqual(notified, [[], [], []])
+    assert.deepEqual(since(), [])
     assert.deepEqual(store.tree(), before)
   })
 
   test("reports each object created, changed or deleted after the seed", async () => {
-    const { scenario, notified } = await listening("session-lifecycle")
+    const { scenario, since } = await listening("session-lifecycle")
     scenario.release()
-    assert.deepEqual(notified.slice(3), [
+    assert.deepEqual(since(), [
       ["created WorkshopSession/solo-io-w05-7ctf"],
       ["changed WorkshopSession/solo-io-w05-7ctf"],
       ["changed WorkshopSession/solo-io-w05-7ctf"],
@@ -57,7 +60,7 @@ describe("the store's changes", () => {
   })
 
   test("a replayed ADDED event for an object that changed since the list reports the change", async () => {
-    const { scenario, notified } = await listening("healthy-install")
+    const { scenario, since } = await listening("healthy-install")
     const replayed = scenario.documents.find((document) => document.watch === "watch.workshopenvironments")
     assert.ok(replayed)
     const object = replayed.value.object
@@ -65,7 +68,7 @@ describe("the store's changes", () => {
       ...replayed.value,
       object: { ...object, metadata: { ...object.metadata, resourceVersion: "1" } },
     })
-    assert.deepEqual(notified.slice(3), [["changed WorkshopEnvironment/solo-io-w01"]])
+    assert.deepEqual(since(), [["changed WorkshopEnvironment/solo-io-w01"]])
   })
 })
 

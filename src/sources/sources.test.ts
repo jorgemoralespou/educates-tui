@@ -9,10 +9,11 @@ const RESOURCES = [
   "trainingportals.training.educates.dev",
   "workshopenvironments.training.educates.dev",
   "workshopsessions.training.educates.dev",
+  "educatesclusterconfigs.config.educates.dev",
 ]
 
 describe("the sources", () => {
-  test("list each tree kind once, then watch it, all with --context", async () => {
+  test("list each kind once, then watch it, all with --context", async () => {
     const runner = createFakeRunner()
     playScenario(runner, "healthy-install")
     startSources({ runner, context: "kind-educates", store: createStore() })
