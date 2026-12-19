@@ -37,7 +37,11 @@ type TreePart = Parameters<Parameters<typeof Tree.Root>[2]>[0]
 
 /** The explorer's tree, with the view state that keeps it in place while the store changes. */
 export interface PortalTree {
-  draw(frame: Frame, rect: Rect): void
+  /**
+   * Draws the tree in `rect`, its selected row marked as such unless `showSelection` is false,
+   * as while the details pane shows the strip instead.
+   */
+  draw(frame: Frame, rect: Rect, showSelection: boolean): void
   /** Does what the arrow key `direction` does in the tree, for a key that stands for it. */
   move(key: Key, direction: ArrowDirection): boolean
   /** Whether the tree has the focus. */
@@ -124,8 +128,11 @@ function ancestorsOf(id: string, parents: ReadonlyMap<string, string>) {
   return ancestors
 }
 
-/** Draws one row as tui's own tree item does, with the name in its phase group's colour. */
-function drawRow(item: TreePart, shown: Shown | undefined) {
+/**
+ * Draws one row as tui's own tree item does, with the name in its phase group's colour, and the
+ * selected row in the plain style unless `showSelection`.
+ */
+function drawRow(item: TreePart, shown: Shown | undefined, showSelection: boolean) {
   const row = item.api.row(item.value)
   if (!row || !shown) {
     return
@@ -137,17 +144,20 @@ function drawRow(item: TreePart, shown: Shown | undefined) {
     ? (row.expanded ? expanded : collapsed) + gap
     : " ".repeat(Math.max(widthOf(expanded), widthOf(collapsed))) + gap
   const { x, y, columns } = item.rect
-  const highlighted = item.api.current() === item.value
+  const current = item.api.current() === item.value
+  const highlighted = current && showSelection
+  // The selected row drawn as any other is.
+  const rowStyle = current && !showSelection ? undefined : item.style
   const styled = (input: StyleInput) => (highlighted ? item.style : item.frame.styles.style(input))
-  let at = text(item.frame, x, y, " ".repeat(row.depth * item.spacing.indent) + marker, item.style, item.rect)
-  at = text(item.frame, at, y, shown.name, shown.group ? styled(phaseStyle(item.theme, shown.group)) : item.style, item.rect)
+  let at = text(item.frame, x, y, " ".repeat(row.depth * item.spacing.indent) + marker, rowStyle, item.rect)
+  at = text(item.frame, at, y, shown.name, shown.group ? styled(phaseStyle(item.theme, shown.group)) : rowStyle, item.rect)
   if (shown.details !== "") {
     // What follows the name is cut with an ellipsis where the pane ends.
     const details = truncate(`  ${shown.details}`, Math.max(0, x + columns - at))
     at = text(item.frame, at, y, details, styled(item.theme.muted), item.rect)
   }
   if (at < x + columns) {
-    text(item.frame, at, y, " ".repeat(x + columns - at), item.style, item.rect)
+    text(item.frame, at, y, " ".repeat(x + columns - at), rowStyle, item.rect)
   }
 }
 
@@ -161,7 +171,7 @@ export function createPortalTree(store: Store): PortalTree {
   let hasFocus = false
   let navigate: (key: Key) => boolean = () => false
 
-  function draw(frame: Frame, rect: Rect) {
+  function draw(frame: Frame, rect: Rect, showSelection: boolean) {
     if (store.install() === "not-installed") {
       // No tree is drawn, so it has no focus to give the keys.
       hasFocus = false
@@ -217,7 +227,9 @@ export function createPortalTree(store: Store): PortalTree {
             const entry = all[offset + row]
             if (entry) {
               const place = { x: content.rect.x, y: content.rect.y + row, columns: content.rect.columns, rows: 1 }
-              Tree.Item(content, place, (item) => drawRow(item, shown.get(item.value)), entry)
+              // The tree marks its selected row whenever it has the focus.
+              const marked = showSelection || hasFocus
+              Tree.Item(content, place, (item) => drawRow(item, shown.get(item.value), marked), entry)
             }
           }
         })

@@ -591,12 +591,13 @@ export function createViewer(options: ViewerOptions): AppOptions {
       views.pods.stop()
     } else if (options.store.install() === "not-installed") {
       // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
-      views.tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
+      views.tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }), true)
       views.pods.stop()
     } else {
       const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
       if (treePane && detailsPane) {
-        views.tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
+        // While the details pane shows the strip, no row of the tree is the one shown.
+        views.tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }), !stripSelected)
         if (views.tree.focused()) {
           stripSelected = false
         }

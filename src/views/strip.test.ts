@@ -196,6 +196,40 @@ describe("the strip", () => {
     assert.equal(detailsTitle(app), "Health", "the details pane keeps the strip with the focus")
   })
 
+  test("leaves the tree's row unmarked while the details pane shows it, and the tree marks it again with the focus", async () => {
+    const { app } = await open("healthy-install", undefined, 120)
+    /** How the row that starts with `name` draws its name and its details, by their first cells. */
+    const rowStyle = (name: string) => {
+      const y = app.screen().findIndex((line) => line.includes(` ${name}  `))
+      const x = (app.screen()[y] ?? "").indexOf(` ${name}  `) + 1
+      return [app.cell(x, y), app.cell(x + name.length + 2, y)].map((cell) => ({
+        fg: cell.fg,
+        bold: cell.bold,
+        dim: cell.dim,
+        inverse: cell.inverse,
+      }))
+    }
+    // The portal and an environment, both ready: drawn alike unless one of them is marked.
+    const portal = () => rowStyle("solo-io")
+    const environment = () => rowStyle("solo-io-w01")
+    app.press("j")
+    assert.equal(portal()[0]?.inverse, true, "the tree has the focus on the portal")
+    app.press("tab")
+    assert.notDeepEqual(portal(), environment(), "the details pane shows the portal, which the tree marks")
+
+    app.press("shift+tab")
+    app.press("shift+tab")
+    assert.equal(detailsTitle(app), "Health")
+    assert.deepEqual(portal(), environment(), "the details pane shows the strip")
+    // Round to the details pane by the stream, so the tree takes no focus on the way.
+    app.press("shift+tab")
+    app.press("shift+tab")
+    assert.equal(detailsTitle(app), "Health", "the details pane keeps the strip with the focus")
+    assert.deepEqual(portal(), environment())
+    app.press("shift+tab")
+    assert.equal(portal()[0]?.inverse, true, "the tree has the focus on the portal again")
+  })
+
   test("is selected by a click, and the tree by a click on one of its rows", async () => {
     const { app } = await open("healthy-install", undefined, 120)
     app.click(20, 0)
