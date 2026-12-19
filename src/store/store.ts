@@ -77,6 +77,8 @@ export interface PortalDetails {
   url: string | undefined
   /** Its `status.educates.namespace`. */
   namespace: string | undefined
+  /** The name of the Secret in its namespace that holds its admin credentials. */
+  adminSecret: string | undefined
   /** The workshops its spec lists, in its order. */
   workshops: string[]
   /** How many environments belong to it. */
@@ -741,6 +743,7 @@ export function createStore(context = ""): Store {
       message: educates?.message,
       url: educates?.url,
       namespace: educates?.namespace,
+      adminSecret: educates?.credentialSecrets?.admin,
       workshops: (portal.spec?.workshops ?? []).map((workshop) => workshop.name ?? ""),
       environments: environments.length,
       sessions: countByPhase(environments.flatMap((environment) => sessionsOf(nameOf(environment), sessions))),

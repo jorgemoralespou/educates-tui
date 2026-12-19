@@ -341,7 +341,7 @@ describe("the Pods tab", () => {
 
   test("takes the focus with Tab, moves its highlight with j and k, and names its keys", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T17:00:00Z") })
-    const { app, scenario } = await open("healthy-install")
+    const { app, scenario } = await open("healthy-install", { columns: 170, rows: 30 })
     press(app, "j", "3")
     await flush()
     const recorded = scenario.documents.find((document) => document.watch === "watch.pods.solo-io-ui")?.value
@@ -360,7 +360,7 @@ describe("the Pods tab", () => {
 
     app.press("tab")
     assert.ok(help().startsWith("k previous pod · j next pod · ? help"), help())
-    assert.ok(help().endsWith("1 Status tab · 3 Pods tab · 4 YAML tab · a hide stream · m maximize stream"), help())
+    assert.ok(help().endsWith("1 Status tab · 3 Pods tab · 4 YAML tab · o open URL · y copy · a hide stream · m maximize stream"), help())
     assert.deepEqual(highlighted(), ["training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d"])
     app.press("j")
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)

@@ -90,7 +90,7 @@ describe("the details pane", () => {
     assert.ok(app.cell(status.x, status.y).underline)
   })
 
-  test("shows a portal's phase, message, URL, namespace, workshops, environments and sessions", async () => {
+  test("shows a portal's phase, message, URL, namespace, workshops, environments, sessions and admin password", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 40 })
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io")
@@ -114,7 +114,7 @@ describe("the details pane", () => {
       "lab-c02-delegate-from-a-coding-agent",
       "Environments 11",
       "Sessions none",
-      "",
+      "Admin password •••••••• y copies it",
     ])
     const phase = app.find("Running")
     assert.ok(phase)
@@ -227,7 +227,7 @@ describe("the details pane", () => {
   })
 
   test("Tab moves the focus between the tree and the details pane, and the help line names its keys", async () => {
-    const { app } = await open("healthy-install", { columns: 180, rows: 30 })
+    const { app } = await open("healthy-install", { columns: 210, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     const treeKeys = "k move up · j move down · l expand · h collapse"
     const detailsKeys = "k previous field · j next field · home first field · end last field"
@@ -237,7 +237,7 @@ describe("the details pane", () => {
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · a hide stream · m maximize stream"), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · o open URL · y copy · a hide stream · m maximize stream"), help())
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 
@@ -267,9 +267,9 @@ describe("the details pane", () => {
     app.press("k")
     assert.deepEqual(highlightedRows(app), ["Phase Running"], "the highlight stops at the first field")
     app.press("end")
-    assert.deepEqual(highlightedRows(app), ["Sessions none"])
+    assert.deepEqual(highlightedRows(app), ["Admin password •••••••• y copies it"])
     app.press("j")
-    assert.deepEqual(highlightedRows(app), ["Sessions none"], "and at the last")
+    assert.deepEqual(highlightedRows(app), ["Admin password •••••••• y copies it"], "and at the last")
     app.press("home")
     for (const key of ["j", "j", "j", "j"]) {
       app.press(key)
@@ -289,7 +289,7 @@ describe("the details pane", () => {
     const shown = () => pane(app).filter((row) => row !== "")
     assert.equal(shown()[1], "Phase Running")
     app.press("end")
-    assert.deepEqual(highlightedRows(app), ["Sessions none"])
+    assert.deepEqual(highlightedRows(app), ["Admin password •••••••• y copies it"])
     assert.ok(!shown().includes("Phase Running"), "the Status scrolled down")
     app.press("home")
     assert.equal(shown()[1], "Phase Running")

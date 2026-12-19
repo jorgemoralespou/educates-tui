@@ -6,10 +6,13 @@ export function createNodeRunner(): ProcessRunner {
   const running: ProcessHandle[] = []
 
   function start(command: string, args: readonly string[], options: StartOptions = {}): ProcessHandle {
+    const output = options.ignoreOutput ? "ignore" : "pipe"
     const child = spawn(command, [...args], {
-      stdio: [options.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+      stdio: [options.stdin === undefined ? "ignore" : "pipe", output, output],
     })
     if (options.stdin !== undefined) {
+      // A process that ends before reading all its stdin fails the write: its exit says how it ended.
+      child.stdin?.on("error", () => {})
       child.stdin?.end(options.stdin)
     }
     let stderr = ""

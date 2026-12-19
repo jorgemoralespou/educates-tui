@@ -63,6 +63,8 @@ export interface KubeObject {
       namespace?: string
       capacity?: number
       reserved?: number
+      /** The Secret that holds a portal's admin credentials; its robot credentials are never read. */
+      credentialSecrets?: { admin?: string }
     }
     /** The phase of an installer resource, which keeps it outside `educates`. */
     phase?: string

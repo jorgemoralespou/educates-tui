@@ -19,6 +19,12 @@ export interface StartOptions {
   stdin?: string
   /** Called with each piece of stdout as it arrives. */
   onStdout?: (chunk: string) => void
+  /**
+   * Leaves the process's stdout and stderr unread, so that a child it leaves running, as the
+   * Linux clipboard commands do to serve the clipboard, doesn't keep the handle from ending. Its
+   * exit then reports no stderr.
+   */
+  ignoreOutput?: boolean
 }
 
 /** A process the runner started. */

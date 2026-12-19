@@ -1,4 +1,5 @@
 import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
+import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Details, Health, InstallerCondition, InstallerStatus, SessionCount, Store } from "../store/store.ts"
@@ -36,7 +37,7 @@ const STRIP_TABS = TABS.filter((candidate) => candidate.value !== "pods")
 const BODY = "details-body"
 
 /** What a missing value shows. */
-const NONE = "–"
+export const NONE = "–"
 
 /** One field of a Status: its label, and its value, which a copy takes whole. */
 export interface Field {
@@ -47,6 +48,8 @@ export interface Field {
   style?: StyleInput
   /** Whether it starts a section: its label is a heading, after an empty row. */
   heading?: boolean
+  /** The Secret a copy reads the admin password from, in place of the value, which only masks it. */
+  adminSecret?: AdminSecret
 }
 
 /**
@@ -152,6 +155,17 @@ function messageField(details: { message: string | undefined }): Field {
   return { label: "Message", value: shown(details.message) }
 }
 
+/**
+ * A portal's admin password, which the Status never shows: a fixed mask and the key that copies
+ * it from the Secret the portal names.
+ */
+function adminPasswordField(portal: string, namespace: string | undefined, secret: string | undefined): Field {
+  if (namespace === undefined || secret === undefined) {
+    return { label: "Admin password", value: NONE }
+  }
+  return { label: "Admin password", value: "••••••••  y copies it", adminSecret: { portal, namespace, name: secret } }
+}
+
 /** A list of names, one a line, or "–" when there are none. */
 function names(values: readonly string[]) {
   return values.length > 0 ? values.join("\n") : NONE
@@ -172,6 +186,7 @@ function statusFields(theme: Theme, details: Details): Field[] {
         { label: "Workshops", value: names(details.workshops) },
         { label: "Environments", value: String(details.environments) },
         { label: "Sessions", value: sessionCounts(details.sessions) },
+        adminPasswordField(details.name, details.namespace, details.adminSecret),
       ]
     case "WorkshopEnvironment":
       return [
