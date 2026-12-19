@@ -279,8 +279,14 @@ export interface Store {
   podScopes(id: string): PodScope[]
   /** The installer resources, as the health strip and its details show them. */
   health(): Health
-  /** The activity stream since launch, oldest first. */
+  /** The activity stream since launch, or since the last reset, oldest first. */
   stream(): readonly StreamEntry[]
+  /**
+   * Starts over for the context `context`, as a context switch does: every object, watch state
+   * and stream entry goes, and the next first lists are a baseline again, summed up in a line
+   * that names it. It tells the listener, which it keeps.
+   */
+  reset(context: string): void
   /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
    * a kind's first list, which seeds the store, nor for a watch's state. A document that changes
@@ -492,8 +498,12 @@ function portalOf(environment: KubeObject) {
   return owner?.name ?? environment.metadata?.labels?.[PORTAL_LABEL]
 }
 
-/** A store of what the context `context` holds, which its stream's summary line names. */
-export function createStore(context = ""): Store {
+/**
+ * A store of what the context `launched` holds, which its stream's summary line names, until a
+ * reset names another.
+ */
+export function createStore(launched = ""): Store {
+  let context = launched
   const held = new Map<Kind, Map<string, KubeObject>>()
   const watchStates = new Map<Kind, WatchState>()
   const entries: StreamEntry[] = []
@@ -952,6 +962,15 @@ export function createStore(context = ""): Store {
     podScopes,
     health,
     stream: () => [...entries],
+    reset: (next) => {
+      context = next
+      held.clear()
+      watchStates.clear()
+      failures.clear()
+      // The entries' places go on rising, so none is used twice.
+      entries.length = 0
+      listener([])
+    },
     listen: (next) => {
       listener = next
     },
