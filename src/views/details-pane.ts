@@ -98,7 +98,7 @@ export interface DetailsPane {
   moveEvent(key: Key, direction: VerticalArrow): boolean
   /** The tab drawn last. */
   tab(): TabName
-  /** Whether the details pane has the focus: its Status, its Events or its YAML. */
+  /** Whether the details pane has the focus: its Status, its Events, its Pods or its YAML. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
   field(): StatusField | null
@@ -292,7 +292,10 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
   let yamlLimit = 0
+  /** Whether the pane has the focus, in the tab it drew last: its Status, Events, Pods or YAML. */
   let hasFocus = false
+  /** Whether the next draw gives the focus to the tab it opens: a tab opened while the pane had it. */
+  let refocus = false
   /** The node drawn last: another one starts at its first field, scrolled to the top. */
   let shownNode = ""
   /** The fields drawn last, and the index of the highlighted one. */
@@ -449,15 +452,14 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     )
     const body = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
     if (shownTab === "pods") {
-      // The Status isn't drawn, so it has no focus to give the keys.
-      hasFocus = false
       pods.draw(frame, body, store.podScopes(selected))
+      hasFocus = refocused(frame, "pods") || pods.focused()
       return
     }
     pods.stop()
     if (shownTab === "events") {
       events.draw(frame, body, selected)
-      hasFocus = events.focused()
+      hasFocus = refocused(frame, "events") || events.focused()
       return
     }
     const yaml = shownTab === "yaml" ? yamlFor(selected, health) : null
@@ -468,6 +470,20 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     } else {
       drawStatus(frame, body, details ? statusFields(frame.theme, details) : null)
     }
+    hasFocus = refocused(frame, BODY) || hasFocus
+  }
+
+  /**
+   * Gives the focus to the part `id` names, the tab just drawn, when that tab opened while the
+   * pane had the focus: the Events and Pods tables are other parts than the Status's and the
+   * YAML's body, which tui would otherwise leave without it. Says whether it gave it.
+   */
+  function refocused(frame: Frame, id: string) {
+    if (!refocus) {
+      return false
+    }
+    refocus = false
+    return frame.focus(id)
   }
 
   return {
@@ -476,6 +492,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       if (!tabs.some((candidate) => candidate.value === next)) {
         return false
       }
+      refocus = hasFocus
       tab = next
       return true
     },

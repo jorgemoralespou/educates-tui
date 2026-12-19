@@ -442,12 +442,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
       if (views.tree.focused()) {
         return TREE
       }
-      if (views.pods.focused()) {
-        return PODS
-      }
       if (views.details.focused()) {
         const tab = views.details.tab()
-        return tab === "yaml" ? YAML : tab === "events" ? EVENTS : DETAILS
+        return tab === "yaml" ? YAML : tab === "events" ? EVENTS : tab === "pods" ? PODS : DETAILS
       }
     }
     if (streamMode !== "hidden" && views.stream.typing()) {

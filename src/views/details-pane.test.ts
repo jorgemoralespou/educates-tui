@@ -251,6 +251,28 @@ describe("the details pane", () => {
     assert.ok(help().startsWith(detailsKeys), help())
   })
 
+  test("keeps the focus in the details pane from one tab to another, and leaves it in the tree", async () => {
+    const { app } = await open("healthy-install", { columns: 290, rows: 30 })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    const keys = new Map([
+      ["1", "k previous field"],
+      ["2", "k previous event"],
+      ["3", "k previous pod"],
+      ["4", "k scroll up"],
+    ])
+    app.press("j")
+    app.press("2")
+    assert.ok(help().startsWith("k move up"), `2 leaves the focus in the tree: ${help()}`)
+    app.press("1")
+    app.press("tab")
+    for (const key of ["2", "3", "4", "1", "3", "2", "4", "3", "1"]) {
+      app.press(key)
+      assert.ok(help().startsWith(keys.get(key) ?? ""), `after ${key}: ${help()}`)
+    }
+    app.press("j")
+    assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
+  })
+
   test("highlights one field at a time while it has the focus", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 40 })
     app.press("j")
