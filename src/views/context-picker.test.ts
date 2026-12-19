@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 import { createTestApp } from "tui"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario } from "../runner/scenario.ts"
+import { flush, playScenario, type Scenario } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -18,11 +18,16 @@ const CONFIG_READS = [GET_CONTEXTS, "kubectl config current-context"]
 /**
  * Runs the whole app on kind-educates, which plays `healthy-install`, up to the end of the first
  * lists. Its kubeconfig, as recorded, also has solo-01, which plays `throwaway-environments`.
+ * `script` scripts more command lines on both before the app starts.
  */
-async function open(size = { columns: 200, rows: 40 }) {
+async function open(
+  size = { columns: 200, rows: 40 },
+  script: (runner: FakeRunner, old: Scenario, next: Scenario) => void = () => {},
+) {
   const runner = createFakeRunner()
   const old = playScenario(runner, "healthy-install")
   const next = playScenario(runner, "throwaway-environments", "solo-01")
+  script(runner, old, next)
   const store = createStore(old.context)
   // As the entry point does: the sources start first, and the viewer moves them on a switch.
   const sources = startSources({ runner, context: old.context, store })
@@ -298,6 +303,39 @@ describe("the context picker", () => {
     assert.match(rows[2] ?? "", /^ {6}solo-io-w01\b/)
     assert.match(rows[13] ?? "", /^▸ Workshops$/)
     assert.equal(highlightedRow(app), "▾ Portals")
+  })
+
+  test("the Events tab lists the new context's Warning Events, and none of the old one's", async () => {
+    const warnings = ["get", "events", "--all-namespaces", "--field-selector", "type=Warning", "-o", "json"]
+    /** A Warning Event about a pod in the environment solo-io-w01, which both contexts have. */
+    const event = (name: string, reason: string) => ({
+      apiVersion: "v1",
+      kind: "Event",
+      metadata: { name, namespace: "solo-io-w01", resourceVersion: `${name}-1` },
+      involvedObject: { apiVersion: "v1", kind: "Pod", name: "registry-5c8d", namespace: "solo-io-w01" },
+      type: "Warning",
+      reason,
+      message: `${reason} on ${name}`,
+      count: 1,
+      eventTime: null,
+      lastTimestamp: "2026-12-19T16:50:00Z",
+    })
+    const listOf = (...items: unknown[]) => `${JSON.stringify({ kind: "List", items })}\n`
+    const opened = await open({ columns: 200, rows: 40 }, (runner, old, next) => {
+      runner.on(old.line(warnings)).returns(listOf(event("kind-educates.1", "BackOff")))
+      runner.on(next.line(warnings)).returns(listOf(event("solo-01.1", "FailedMount")))
+    })
+    const { app } = opened
+    // The tab's rows, which name the pod as kubectl does; the stream names it "Pod registry-5c8d".
+    const reasons = () => app.screen().filter((line) => line.includes("pod/registry-5c8d"))
+    press(app, "j", "j", "2")
+    assert.equal(reasons().length, 1)
+    assert.match(reasons()[0] ?? "", /BackOff on kind-educates\.1/)
+
+    await switchToSolo(opened)
+    press(app, "j", "j", "2")
+    assert.equal(reasons().length, 1)
+    assert.match(reasons()[0] ?? "", /FailedMount on solo-01\.1/)
   })
 
   test("choosing the context in view only closes the picker", async () => {
