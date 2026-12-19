@@ -4,8 +4,11 @@ import { phaseStyle } from "./phase-style.ts"
 
 /** The activity stream's pane, with the view state that keeps its place while entries arrive. */
 export interface StreamPane {
-  /** Draws the pane in `rect`, its border included. */
-  draw(frame: Frame, rect: Rect): void
+  /**
+   * Draws the pane in `rect`, its border included. A `maximized` pane takes the focus when the
+   * part that had it isn't drawn.
+   */
+  draw(frame: Frame, rect: Rect, maximized: boolean): void
   /** Scrolls the stream by `rows`, up when negative. */
   scroll(rows: number): boolean
   /** Whether the stream has the focus, as it was drawn last. */
@@ -50,7 +53,7 @@ export function createStreamPane(store: Store): StreamPane {
     top = entries[offset]?.seq ?? 0
   }
 
-  function draw(frame: Frame, rect: Rect) {
+  function draw(frame: Frame, rect: Rect, maximized: boolean) {
     const inside = drawBox(frame.cells, rect, { title: "Activity", style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
     entries = store.stream()
@@ -71,6 +74,7 @@ export function createStreamPane(store: Store): StreamPane {
         total: entries.length,
         offset,
         onOffsetChange: (next) => place(next),
+        autoFocus: maximized,
       },
       (root) =>
         ScrollArea.Viewport(root, area, (viewport) => {

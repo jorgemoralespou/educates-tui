@@ -46,6 +46,9 @@ const YAML = "yaml"
 /** The scope of the keys that work while the stream pane has the focus. */
 const STREAM = "stream"
 
+/** How the stream pane is shown: below the explorer, hidden, or in the explorer's place. */
+type StreamMode = "shown" | "hidden" | "maximized"
+
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
   ["up", "up"],
@@ -88,6 +91,8 @@ const keymap = createKeymap([
   { keys: "1", action: "status", description: "Status tab" },
   { keys: "3", action: "pods", description: "Pods tab" },
   { keys: "4", action: "yaml", description: "YAML tab" },
+  { keys: "a", action: "hide-stream", description: "hide stream" },
+  { keys: "m", action: "maximize-stream", description: "maximize stream" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
@@ -145,6 +150,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
   /** Whether the details pane shows the strip: from when the strip takes the focus until the tree does. */
   let stripSelected = false
+  let streamMode: StreamMode = "shown"
   const tree = createPortalTree(options.store)
   const pods = createPodsTab(options)
   const details = createDetailsPane(options.store, pods)
@@ -176,7 +182,11 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (action === "status" || action === "pods" || action === "yaml") {
       return details.open(action)
     }
-    if (action === "help") {
+    if (action === "hide-stream") {
+      streamMode = streamMode === "hidden" ? "shown" : "hidden"
+    } else if (action === "maximize-stream") {
+      streamMode = streamMode === "maximized" ? "shown" : "maximized"
+    } else if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
       // A pod watch waiting to try again would start once more after the runner stopped it.
@@ -189,21 +199,20 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return true
   }
 
-  /** The scope of the focused pane's keys, if a pane has the focus. */
+  /** The scope of the focused pane's keys, if a pane has the focus. Only a pane drawn can have it. */
   function focusedScope() {
-    if (tree.focused()) {
-      return TREE
+    if (streamMode !== "maximized") {
+      if (tree.focused()) {
+        return TREE
+      }
+      if (pods.focused()) {
+        return PODS
+      }
+      if (details.focused()) {
+        return details.tab() === "yaml" ? YAML : DETAILS
+      }
     }
-    if (pods.focused()) {
-      return PODS
-    }
-    if (stream.focused()) {
-      return STREAM
-    }
-    if (!details.focused()) {
-      return undefined
-    }
-    return details.tab() === "yaml" ? YAML : DETAILS
+    return streamMode !== "hidden" && stream.focused() ? STREAM : undefined
   }
 
   function drawFullHelp(frame: Frame) {
@@ -230,20 +239,24 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   function view(frame: Frame) {
-    const [strip, explorer, streamPane, help] = split(frame.rect, "rows", [
-      1,
-      { grow: 1 },
-      { percent: 30, min: 6 },
-      1,
-    ])
-    if (!strip || !explorer || !streamPane || !help) {
+    const shown = streamMode === "shown"
+    const rows = split(frame.rect, "rows", shown ? [1, { grow: 1 }, { percent: 30, min: 6 }, 1] : [1, { grow: 1 }, 1])
+    const [strip, body] = rows
+    const help = rows[rows.length - 1]
+    // A maximized stream takes the explorer's place.
+    const explorer = streamMode === "maximized" ? undefined : body
+    const streamPane = shown ? rows[2] : streamMode === "maximized" ? body : undefined
+    if (!strip || !body || !help) {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
     if (drawStrip(frame, strip, options.context, options.store)) {
       stripSelected = true
     }
-    if (options.store.install() === "not-installed") {
+    if (!explorer) {
+      // The details pane isn't drawn, so its Pods tab has nothing to watch for.
+      pods.stop()
+    } else if (options.store.install() === "not-installed") {
       // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
       tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
       pods.stop()
@@ -257,7 +270,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
         details.draw(frame, detailsPane, stripSelected ? STRIP : tree.selected())
       }
     }
-    stream.draw(frame, streamPane)
+    if (streamPane) {
+      stream.draw(frame, streamPane, streamMode === "maximized")
+    }
     drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help(focusedScope())))
     drawFullHelp(frame)
   }

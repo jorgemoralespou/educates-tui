@@ -197,6 +197,76 @@ describe("the stream pane", () => {
     assert.deepEqual(stream(app), shown)
   })
 
+  test("a hides the pane, giving its rows to the explorer, and shows it again", async () => {
+    const { app } = await open("healthy-install")
+    const shown = app.find("Activity")
+    assert.ok(shown)
+    app.press("a")
+    assert.equal(app.find("Activity"), null)
+    assert.equal(app.find("Explorer")?.y, 1)
+    assert.match(app.screen()[28] ?? "", /^╰/, "the explorer reaches the help line")
+    app.press("a")
+    assert.deepEqual(app.find("Activity"), shown)
+  })
+
+  test("a gives the focus to the tree when the hidden pane had it", async () => {
+    const { app } = await open("healthy-install")
+    app.press("tab")
+    app.press("tab")
+    assert.equal(app.focused(), "stream/viewport")
+    app.press("a")
+    assert.equal(app.focused(), "tree/content")
+    assert.match(app.screen()[29] ?? "", /^ k move up · j move down · /)
+  })
+
+  test("m maximizes the pane over the explorer with the focus, and restores it", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.release()
+    const shown = app.find("Activity")
+    app.press("m")
+    assert.equal(app.find("Explorer"), null)
+    assert.equal(app.find("Activity")?.y, 1)
+    assert.equal(app.focused(), "stream/viewport")
+    assert.match(app.screen()[29] ?? "", /^ k scroll up · j scroll down · /, "the help line names the stream's keys")
+    assert.equal(stream(app).length, 26)
+    assert.deepEqual(stream(app).slice(0, 2), [
+      "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions · 11 workshops",
+      "16:56:25  WorkshopSession solo-io-w05-7ctf  created",
+    ])
+
+    app.press("m")
+    assert.equal(app.find("Explorer")?.y, 1)
+    assert.deepEqual(app.find("Activity"), shown)
+    assert.equal(app.focused(), "stream/viewport", "the stream keeps the focus")
+  })
+
+  test("m maximizes a hidden pane, and a hides a maximized one", async () => {
+    const { app } = await open("healthy-install")
+    app.press("a")
+    app.press("m")
+    assert.equal(app.find("Activity")?.y, 1)
+    app.press("a")
+    assert.equal(app.find("Activity"), null)
+    assert.equal(app.find("Explorer")?.y, 1)
+  })
+
+  test("m stops the Pods tab's watch while the explorer is out of view, and restoring starts it again", async () => {
+    const { app, runner } = await open("healthy-install")
+    const watch = "kubectl --context kind-educates get pods -n solo-io-ui --watch --output-watch-events -o json"
+    runner.on("kubectl --context kind-educates get pods -n solo-io-ui -o json").returns('{"items": []}\n')
+    runner.on(watch).hangs()
+    app.press("j")
+    app.press("3")
+    await flush()
+    const running = () => runner.running().filter((handle) => [handle.command, ...handle.args].join(" ") === watch)
+    assert.equal(running().length, 1)
+    app.press("m")
+    assert.equal(running().length, 0)
+    app.press("m")
+    await flush()
+    assert.equal(running().length, 1)
+  })
+
   test("joins the Tab cycle after the details pane, before it goes round to the strip", async () => {
     const { app } = await open("healthy-install")
     assert.equal(app.focused(), "tree/content")

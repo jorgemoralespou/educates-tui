@@ -360,7 +360,7 @@ describe("the Pods tab", () => {
 
     app.press("tab")
     assert.ok(help().startsWith("k previous pod · j next pod · ? help"), help())
-    assert.ok(help().endsWith("1 Status tab · 3 Pods tab · 4 YAML tab"), help())
+    assert.ok(help().endsWith("1 Status tab · 3 Pods tab · 4 YAML tab · a hide stream · m maximize stream"), help())
     assert.deepEqual(highlighted(), ["training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d"])
     app.press("j")
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
