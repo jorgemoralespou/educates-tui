@@ -105,3 +105,29 @@ running. `print` sends a hand-made document on a watch, and `cue` gives a
 watch's cue, to print raw text on it or end it. A list after a reconnect
 has the same command line as the first, so a test that needs one scripts
 it with `runner.on(...)`.
+
+Two helpers script kubectl's recorded failures on any command line.
+`recordedFailure(scenario, id)` gives the stderr and exit code of a
+recorded command that failed by itself, such as
+`recordedFailure("failing-watch", "watch.trainingportals")` for a server
+kubectl can't reach. `notInstalled(resource)` gives kubectl's error for a
+resource type the server doesn't have, naming `resource`: the
+`no-educates-install` recording asked for a group that doesn't exist, and
+the helper puts the resource's own name and group in its place.
+
+```ts
+const lost = recordedFailure("failing-watch", "watch.trainingportals")
+scenario.cue("watch.trainingportals").fail(lost.stderr, lost.code)
+
+const missing = notInstalled("educatesclusterconfigs.config.educates.dev")
+runner.on(scenario.line(["get", "educatesclusterconfigs.config.educates.dev", "-o", "json"]))
+  .fails(missing.stderr, missing.code)
+```
+
+Playing another scenario on the same runner scripts its command lines over
+the first's, which is how a test makes an install appear later: the next
+retry finds the new recording. The sources' retries wait on `setTimeout`,
+so those tests mock it and `Date` with
+`mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })` and move
+the clock with `mock.timers.tick(ms)`, then `await flush()`. Leaving
+`setImmediate` out of the mocked APIs keeps `flush()` working.
