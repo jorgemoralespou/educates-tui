@@ -237,7 +237,7 @@ describe("the details pane", () => {
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab"), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · y copy"), help())
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 

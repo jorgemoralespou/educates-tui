@@ -11,11 +11,14 @@ import {
   type KeyHelpEntry,
   Listbox,
   split,
+  text,
+  truncate,
   widthOf,
 } from "tui"
+import { createLocalActions } from "../actions/local-actions.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
-import { createDetailsPane, type FieldMove } from "./details-pane.ts"
+import { createDetailsPane, type FieldMove, NONE } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
 import { drawStrip, STRIP } from "./strip.ts"
@@ -30,6 +33,8 @@ export interface ViewerOptions {
   quit: () => void
   /** Draws the app again: the store calls it on every change. */
   redraw: () => void
+  /** The operating system, as `process.platform` names it, which picks the clipboard and open-URL commands. */
+  platform?: string
 }
 
 /** The scope of the keys that work only while a dialog is open. */
@@ -42,6 +47,8 @@ const DETAILS = "details"
 const PODS = "pods"
 /** The scope of the keys that work while the details pane has the focus on its YAML tab. */
 const YAML = "yaml"
+
+const NOTHING_TO_COPY = "Nothing to copy here."
 
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
@@ -79,6 +86,7 @@ const keymap = createKeymap([
   { keys: "1", action: "status", description: "Status tab" },
   { keys: "3", action: "pods", description: "Pods tab" },
   { keys: "4", action: "yaml", description: "YAML tab" },
+  { keys: "y", action: "copy", description: "copy" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
@@ -136,7 +144,48 @@ export function createViewer(options: ViewerOptions): AppOptions {
   const tree = createPortalTree(options.store)
   const pods = createPodsTab(options)
   const details = createDetailsPane(options.store, pods)
+  const actions = createLocalActions({ runner: options.runner, platform: options.platform ?? process.platform })
+  /** What the last copy or open said, which the help line shows in place of the keys until the next key. */
+  let message = ""
   options.store.listen(() => options.redraw())
+
+  /** The id of the node the details pane shows: the strip's, or the one selected in the tree. */
+  function selectedNode() {
+    return stripSelected ? STRIP : tree.selected()
+  }
+
+  /** Shows what an action says once it is done. */
+  function report(done: Promise<string>) {
+    void done.then((said) => {
+      message = said
+      options.redraw()
+    })
+  }
+
+  /** Says `said` in the help line. */
+  function say(said: string) {
+    message = said
+  }
+
+  /** Copies the highlighted field of the Status while it has the focus, or the selected node's name. */
+  function copy() {
+    const field = details.focused() && details.tab() === "status" ? details.field() : null
+    if (field) {
+      if (field.value === NONE) {
+        say(NOTHING_TO_COPY)
+      } else {
+        report(actions.copy(field.value, field.label))
+      }
+      return
+    }
+    // A resource's id is its kind and name; a root's and the strip's have no name.
+    const [, name] = selectedNode().split("/")
+    if (name === undefined) {
+      say(NOTHING_TO_COPY)
+    } else {
+      report(actions.copy(name, name))
+    }
+  }
 
   /** Runs the action a key stands for; false when it has none here. */
   function act(action: string | null, key: Key): boolean {
@@ -159,7 +208,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (action === "status" || action === "pods" || action === "yaml") {
       return details.open(action)
     }
-    if (action === "help") {
+    if (action === "copy") {
+      copy()
+    } else if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
       // A pod watch waiting to try again would start once more after the runner stopped it.
@@ -234,17 +285,25 @@ export function createViewer(options: ViewerOptions): AppOptions {
         if (tree.focused()) {
           stripSelected = false
         }
-        details.draw(frame, detailsPane, stripSelected ? STRIP : tree.selected())
+        details.draw(frame, detailsPane, selectedNode())
       }
     }
     drawBox(frame.cells, stream, { title: "Activity", style: muted })
-    drawHelp(frame, { ...help, x: help.x + 1, columns: help.columns - 2 }, helpLine(keymap.help(focusedScope())))
+    const helpRect = { ...help, x: help.x + 1, columns: help.columns - 2 }
+    if (message !== "") {
+      text(frame, helpRect.x, helpRect.y, truncate(message, helpRect.columns), undefined, helpRect)
+    } else {
+      drawHelp(frame, helpRect, helpLine(keymap.help(focusedScope())))
+    }
     drawFullHelp(frame)
   }
 
   return {
     view,
-    keys: (key) => act(keymap.handle(key, focusedScope()), key),
+    keys: (key) => {
+      message = ""
+      return act(keymap.handle(key, focusedScope()), key)
+    },
     // The terminal's own palette, through the default theme.
     theme: defaultTheme,
     // Clicks and the wheel, without a redraw for every move of the pointer.

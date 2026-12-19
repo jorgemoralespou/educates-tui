@@ -44,14 +44,14 @@ describe("the viewer", () => {
   })
 
   test("splits the screen into the strip, the explorer, the stream and the help line", async () => {
-    const { app } = await open([], kubeconfig(), { columns: 130, rows: 30 })
+    const { app } = await open([], kubeconfig(), { columns: 160, rows: 30 })
     const explorer = app.find("Explorer")
     const stream = app.find("Activity")
     assert.equal(explorer?.y, 1)
     assert.ok(stream && stream.y > 1 && stream.y < 28, `the stream pane starts at row ${stream?.y}`)
     assert.equal(
       app.screen()[29]?.trim(),
-      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab",
+      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · y copy",
     )
   })
 

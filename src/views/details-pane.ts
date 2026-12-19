@@ -36,7 +36,7 @@ const STRIP_TABS = TABS.filter((candidate) => candidate.value !== "pods")
 const BODY = "details-body"
 
 /** What a missing value shows. */
-const NONE = "–"
+export const NONE = "–"
 
 /** One field of a Status: its label, and its value, which a copy takes whole. */
 export interface Field {
