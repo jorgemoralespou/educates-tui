@@ -44,6 +44,8 @@ const DIALOG = "dialog"
 const TREE = "tree"
 /** The scope of the keys that work while the details pane has the focus. */
 const DETAILS = "details"
+/** The scope of the keys that work while the Events tab's table has the focus. */
+const EVENTS = "events"
 /** The scope of the keys that work while the Pods tab's table has the focus. */
 const PODS = "pods"
 /** The scope of the keys that work while the details pane has the focus on its YAML tab. */
@@ -63,6 +65,12 @@ const MOVES = new Map<string, Direction>([
   ["down", "down"],
   ["expand", "right"],
   ["collapse", "left"],
+])
+
+/** The Events table's moves, by the action of the keys that stand for them. */
+const EVENT_MOVES = new Map<string, "up" | "down">([
+  ["previous-event", "up"],
+  ["next-event", "down"],
 ])
 
 /** The Pods table's moves, by the action of the keys that stand for them. */
@@ -97,6 +105,7 @@ const keymap = createKeymap([
   // tui moves the focus on Tab itself: this binding is there for the help.
   { keys: "tab", action: "next-pane", description: "next pane" },
   { keys: "1", action: "status", description: "Status tab" },
+  { keys: "2", action: "events", description: "Events tab" },
   { keys: "3", action: "pods", description: "Pods tab" },
   { keys: "4", action: "yaml", description: "YAML tab" },
   { keys: "o", action: "open", description: "open URL" },
@@ -112,7 +121,9 @@ const keymap = createKeymap([
   { keys: ["down", "j"], action: "next-field", description: "next field", scope: DETAILS },
   { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
   { keys: "end", action: "last-field", description: "last field", scope: DETAILS },
-  // The table takes the arrows itself; the letters reach the app, which moves the table with them.
+  // The tables take the arrows themselves; the letters reach the app, which moves the tables with them.
+  { keys: ["up", "k"], action: "previous-event", description: "previous event", scope: EVENTS },
+  { keys: ["down", "j"], action: "next-event", description: "next event", scope: EVENTS },
   { keys: ["up", "k"], action: "previous-pod", description: "previous pod", scope: PODS },
   { keys: ["down", "j"], action: "next-pod", description: "next pod", scope: PODS },
   // The YAML's viewport takes the arrows itself; the letters reach the app, which scrolls it.
@@ -225,7 +236,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   /** Copies the highlighted field of the Status while it has the focus, or the selected node's name. */
   function copy() {
-    // The details pane's scope is its Status's: the Pods and YAML tabs have their own.
+    // The details pane's scope is its Status's: the Events, Pods and YAML tabs have their own.
     const field = focusedScope() === DETAILS ? details.field() : null
     if (field) {
       if (field.adminSecret) {
@@ -252,6 +263,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (move) {
       return tree.move(key, move)
     }
+    const eventMove = action === null ? undefined : EVENT_MOVES.get(action)
+    if (eventMove) {
+      return details.moveEvent(key, eventMove)
+    }
     const podMove = action === null ? undefined : POD_MOVES.get(action)
     if (podMove) {
       return pods.move(key, podMove)
@@ -268,7 +283,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (streamScroll) {
       return stream.scroll(streamScroll)
     }
-    if (action === "status" || action === "pods" || action === "yaml") {
+    if (action === "status" || action === "events" || action === "pods" || action === "yaml") {
       return details.open(action)
     }
     if (action === "open") {
@@ -302,14 +317,15 @@ export function createViewer(options: ViewerOptions): AppOptions {
         return PODS
       }
       if (details.focused()) {
-        return details.tab() === "yaml" ? YAML : DETAILS
+        const tab = details.tab()
+        return tab === "yaml" ? YAML : tab === "events" ? EVENTS : DETAILS
       }
     }
     return streamMode !== "hidden" && stream.focused() ? STREAM : undefined
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, PODS, YAML, STREAM]))
+    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, EVENTS, PODS, YAML, STREAM]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(

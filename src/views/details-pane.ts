@@ -1,34 +1,39 @@
-import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
+import { drawBox, type Frame, type Key, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Details, Health, InstallerCondition, InstallerStatus, SessionCount, Store } from "../store/store.ts"
 import { age } from "./age.ts"
+import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
 import { STRIP } from "./strip.ts"
 import { yamlOf, yamlOfAll, yamlRows } from "./yaml.ts"
 
-/** The details pane's tabs. Events come later. */
+/** The details pane's tabs. */
 const TABS = [
   { value: "status", label: "Status" },
+  { value: "events", label: "Events" },
   { value: "pods", label: "Pods" },
   { value: "yaml", label: "YAML" },
 ]
 
+/** Status and YAML: the tabs of a node with no Events or pods of its own. */
+const STATUS_AND_YAML = TABS.filter((candidate) => candidate.value === "status" || candidate.value === "yaml")
+
 /**
  * The tabs a node has: every tab on a portal, an environment or a session, Status and YAML on a
- * workshop, which has no pods, and only Status on a node without details.
+ * workshop, which has no Events tab and no pods, and only Status on a node without details.
  */
 function tabsOf(details: Details | null) {
   if (!details) {
     return TABS.filter((candidate) => candidate.value === "status")
   }
-  return details.kind === "Workshop" ? TABS.filter((candidate) => candidate.value !== "pods") : TABS
+  return details.kind === "Workshop" ? STATUS_AND_YAML : TABS
 }
 
-/** The strip's tabs: it has no pods of its own. */
-const STRIP_TABS = TABS.filter((candidate) => candidate.value !== "pods")
+/** The strip's tabs: its Events are in the stream, and it has no pods of its own. */
+const STRIP_TABS = STATUS_AND_YAML
 
 /**
  * The id of the scroll area the Status and the YAML draw their body in: one id for both, so the
@@ -77,9 +82,14 @@ export interface DetailsPane {
   move(to: FieldMove): boolean
   /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
   scroll(rows: number): boolean
+  /**
+   * Moves the Events tab's highlighted Event as the arrow key `direction` does, for a key that
+   * stands for it; false when the Events tab isn't open.
+   */
+  moveEvent(key: Key, direction: "up" | "down"): boolean
   /** The tab drawn last. */
   tab(): string
-  /** Whether the details pane has the focus. */
+  /** Whether the details pane has the focus: its Status, its Events or its YAML. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
   field(): Field | null
@@ -255,6 +265,7 @@ function layOut(fields: readonly Field[], columns: number) {
 }
 
 export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
+  const events = createEventsTab(store)
   let tab = "status"
   /** The tabs the node drawn last has, and the one it showed. */
   let tabs = tabsOf(null)
@@ -426,6 +437,11 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       return
     }
     pods.stop()
+    if (shown === "events") {
+      events.draw(frame, body, selected)
+      hasFocus = events.focused()
+      return
+    }
     const yaml = shown === "yaml" ? yamlFor(selected, health) : null
     if (yaml !== null) {
       drawYaml(frame, body, yaml)
@@ -462,6 +478,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
       return true
     },
+    moveEvent: (key, direction) => shown === "events" && events.move(key, direction),
     tab: () => shown,
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
