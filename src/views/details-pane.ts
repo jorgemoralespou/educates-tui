@@ -276,7 +276,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   let tab = "status"
   /** The tabs the node drawn last has, and the one it showed. */
   let tabs = tabsOf(null)
-  let shown = "status"
+  let shownTab = "status"
   let offset = 0
   /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
@@ -417,7 +417,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     const health = strip ? store.health() : null
     tabs = strip ? STRIP_TABS : tabsOf(details)
     // A node without the open tab shows its first, and the open tab comes back with a node that has it.
-    shown = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
+    shownTab = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
     const title = strip ? STRIP : details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
@@ -427,7 +427,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
         id: "details-tabs",
         label: "Details",
         items: tabs,
-        value: shown,
+        value: shownTab,
         onValueChange: (value) => {
           tab = value
         },
@@ -437,19 +437,19 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
     const body = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
-    if (shown === "pods") {
+    if (shownTab === "pods") {
       // The Status isn't drawn, so it has no focus to give the keys.
       hasFocus = false
       pods.draw(frame, body, store.podScopes(selected))
       return
     }
     pods.stop()
-    if (shown === "events") {
+    if (shownTab === "events") {
       events.draw(frame, body, selected)
       hasFocus = events.focused()
       return
     }
-    const yaml = shown === "yaml" ? yamlFor(selected, health) : null
+    const yaml = shownTab === "yaml" ? yamlFor(selected, health) : null
     if (yaml !== null) {
       drawYaml(frame, body, yaml)
     } else if (health) {
@@ -479,14 +479,14 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       return true
     },
     scroll: (rows) => {
-      if (shown !== "yaml") {
+      if (shownTab !== "yaml") {
         return false
       }
       yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
       return true
     },
-    moveEvent: (key, direction) => shown === "events" && events.move(key, direction),
-    tab: () => shown,
+    moveEvent: (key, direction) => shownTab === "events" && events.move(key, direction),
+    tab: () => shownTab,
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
   }
