@@ -252,14 +252,14 @@ describe("the YAML tab's scrolling", () => {
   })
 
   test("names its keys in the help line while it has the focus, and in the full help", async () => {
-    const { app } = await open("healthy-install", { columns: 180, rows: 30 })
+    const { app } = await open("healthy-install", { columns: 200, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     app.press("j")
     app.press("4")
     app.press("tab")
     assert.equal(
       help(),
-      "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · o open URL · y copy · a hide stream · m maximize stream",
+      "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · c switch context · o open URL · y copy · a hide stream · m maximize stream",
     )
     app.press("1")
     assert.ok(help().startsWith("k previous field · j next field"), help())
