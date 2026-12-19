@@ -477,6 +477,11 @@ function installerKind(kind: EducatesKind): InstallerKind | undefined {
   }
 }
 
+/** Whether `kind` is an installer resource's, which the health strip shows. */
+function isInstaller(kind: EducatesKind) {
+  return installerKind(kind) !== undefined
+}
+
 /**
  * The group an object of `kind` is drawn in, as the tree and the strip draw it: an installer
  * resource's `Ready` condition's, another kind's phase's, or none for a workshop, which has no
@@ -758,7 +763,7 @@ export function createStore(launched = ""): Store {
    * the session's nodes, and an installer resource with the health strip.
    */
   function nodesOf(kind: EducatesKind, object: KubeObject): string[] {
-    if (installerKind(kind) !== undefined) {
+    if (isInstaller(kind)) {
       return [HEALTH]
     }
     const name = nameOf(object)
@@ -809,7 +814,7 @@ export function createStore(launched = ""): Store {
       record({ source: "change", kind, name: nameOf(object), text, group, nodes })
     if (!before) {
       // One found by a list after a reconnect can have a phase already.
-      const phase = installerKind(kind) === undefined ? phaseOf(object) : object.status?.phase
+      const phase = isInstaller(kind) ? object.status?.phase : phaseOf(object)
       entry(phase === undefined ? "created" : `created in phase ${phase}`, groupOf(kind, object))
       return
     }
@@ -817,7 +822,7 @@ export function createStore(launched = ""): Store {
       entry("deleted", undefined)
       return
     }
-    if (installerKind(kind) !== undefined) {
+    if (isInstaller(kind)) {
       // A phase change is drawn in the resource's group, as the strip draws it.
       for (const change of installerChanges(before, after)) {
         entry(change.text, change.group ?? groupOf(kind, after))
