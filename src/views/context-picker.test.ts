@@ -24,7 +24,7 @@ async function open(size = { columns: 200, rows: 40 }) {
   const old = playScenario(runner, "healthy-install")
   const next = playScenario(runner, "throwaway-environments", "solo-01")
   const store = createStore(old.context)
-  // As the entry point does: the sources start before the viewer, which a switch moves to another context.
+  // As the entry point does: the sources start first, and the viewer moves them on a switch.
   const sources = startSources({ runner, context: old.context, store })
   let app: TestApp | undefined
   /** Whether a store change draws a frame at once, as a key pressed after it needs. */
