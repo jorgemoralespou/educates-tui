@@ -10,6 +10,20 @@ import {
 } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
 
+/** What the tree calls a node that isn't a resource: a root, or the group. Any other id is its own name. */
+export function rootLabel(id: string) {
+  switch (id) {
+    case PORTALS_ROOT:
+      return "Portals"
+    case WITHOUT_PORTAL:
+      return "Environments without a portal"
+    case WORKSHOPS_ROOT:
+      return "Workshops"
+    default:
+      return id
+  }
+}
+
 /** What a row shows: a name in its phase group's colour, then muted details. */
 interface Shown {
   name: string
@@ -54,8 +68,8 @@ function load(environment: EnvironmentNode) {
 /** The tree's items from the store's tree, what each row shows, and each node's parent. */
 function build(tree: StoreTree) {
   const shown = new Map<string, Shown>([
-    [PORTALS_ROOT, { name: "Portals", details: "" }],
-    [WORKSHOPS_ROOT, { name: "Workshops", details: "" }],
+    [PORTALS_ROOT, { name: rootLabel(PORTALS_ROOT), details: "" }],
+    [WORKSHOPS_ROOT, { name: rootLabel(WORKSHOPS_ROOT), details: "" }],
   ])
   const parents = new Map<string, string>()
 
@@ -91,17 +105,17 @@ function build(tree: StoreTree) {
     parents.set(workshop.id, WORKSHOPS_ROOT)
     return { value: workshop.id, label: workshop.name }
   })
-  const items: TreeItem[] = [{ value: PORTALS_ROOT, label: "Portals", children: portals }]
+  const items: TreeItem[] = [{ value: PORTALS_ROOT, label: rootLabel(PORTALS_ROOT), children: portals }]
   // The group is there only while it has an environment.
   if (tree.environmentsWithoutPortal.length > 0) {
-    const label = "Environments without a portal"
+    const label = rootLabel(WITHOUT_PORTAL)
     shown.set(WITHOUT_PORTAL, { name: label, details: "" })
     const environments = tree.environmentsWithoutPortal.map((environment) =>
       environmentItem(environment, WITHOUT_PORTAL),
     )
     items.push({ value: WITHOUT_PORTAL, label, children: environments })
   }
-  items.push({ value: WORKSHOPS_ROOT, label: "Workshops", children: workshops })
+  items.push({ value: WORKSHOPS_ROOT, label: rootLabel(WORKSHOPS_ROOT), children: workshops })
   return { items, shown, parents }
 }
 

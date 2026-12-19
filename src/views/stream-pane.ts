@@ -13,6 +13,7 @@ import {
 import type { Store, StreamEntry } from "../store/store.ts"
 import { clock } from "./clock.ts"
 import { phaseStyle } from "./phase-style.ts"
+import { rootLabel } from "./portal-tree.ts"
 
 /** The filter input's id: its field's focus id is `stream-filter/field`. */
 const FILTER = "stream-filter"
@@ -20,10 +21,10 @@ const FILTER = "stream-filter"
 /** The activity stream's pane, with the view state that keeps its place while entries arrive. */
 export interface StreamPane {
   /**
-   * Draws the pane in `rect`, its border included. A `maximized` pane takes the focus when the
-   * part that had it isn't drawn.
+   * Draws the pane in `rect`, its border included, following the node `selected` while follow is
+   * on. A `maximized` pane takes the focus when the part that had it isn't drawn.
    */
-  draw(frame: Frame, rect: Rect, maximized: boolean): void
+  draw(frame: Frame, rect: Rect, maximized: boolean, selected: string): void
   /** Scrolls the stream by `rows`, up when negative. */
   scroll(rows: number): boolean
   /** Whether the stream has the focus, as it was drawn last. */
@@ -32,6 +33,14 @@ export interface StreamPane {
   openFilter(): void
   /** Whether the filter's input has the focus, as it was drawn last. */
   typing(): boolean
+  /** Turns follow on or off: while it is on, the stream keeps the selected node's entries. */
+  toggleFollow(): void
+}
+
+/** What the title calls a node: a resource by its kind and name, as the details pane does. */
+function labelOf(id: string) {
+  const [kind, name] = id.split("/")
+  return name === undefined ? rootLabel(id) : `${kind} ${name}`
 }
 
 /** An entry's time, then what it is about and its text, as its row shows them. */
@@ -87,8 +96,13 @@ export function createStreamPane(store: Store): StreamPane {
   let editing = false
   /** Whether the input takes the focus back in the next frame. */
   let refocus = false
-  /** The stream the filter tests, and its rows' lines. */
+  /** Whether the stream follows the selected node. */
+  let followOn = false
+  /** The node the stream follows, as drawn last. */
+  let followed: string | undefined
+  /** The stream the filter tests, the node it followed, and its rows' lines. */
   let listed: readonly StreamEntry[] = []
+  let listedFollowing: string | undefined
   let lines: string[] = []
   let filter = createFilter()
   // The input opens as a layer that takes the focus and gives it back where it was when it closes.
@@ -116,12 +130,12 @@ export function createStreamPane(store: Store): StreamPane {
 
   /** The entries the filter keeps from the stream. */
   function filtered(frame: Frame) {
-    const stream = store.stream()
+    const stream = store.stream(followed)
     // The filter reads its list as one that only grows: one that dropped entries is a new list.
-    if (!appends(listed, stream)) {
+    if (followed !== listedFollowing || !appends(listed, stream)) {
       filter = createFilter()
       // The entries left of the last list, once the oldest are dropped, keep their lines.
-      const left = listed.findIndex((entry) => entry.seq === stream[0]?.seq)
+      const left = followed === listedFollowing ? listed.findIndex((entry) => entry.seq === stream[0]?.seq) : -1
       lines = left < 0 ? [] : lines.slice(left)
     }
     for (let at = lines.length; at < stream.length; at++) {
@@ -129,6 +143,7 @@ export function createStreamPane(store: Store): StreamPane {
       lines.push(entry ? lineOf(entry) : "")
     }
     listed = stream
+    listedFollowing = followed
     filter.update(lines, query)
     if (!filter.done) {
       // A long stream is tested a few milliseconds a frame.
@@ -172,16 +187,20 @@ export function createStreamPane(store: Store): StreamPane {
     }
   }
 
-  /** The pane's title: what it is, then the filter's text. */
+  /** The pane's title: what it is, then the filter's text and the node it follows. */
   function title() {
     const parts = ["Activity"]
     if (query !== "") {
       parts.push(`filter "${query}"`)
     }
+    if (followed !== undefined) {
+      parts.push(`following ${labelOf(followed)}`)
+    }
     return parts.join(" · ")
   }
 
-  function draw(frame: Frame, rect: Rect, maximized: boolean) {
+  function draw(frame: Frame, rect: Rect, maximized: boolean, selected: string) {
+    followed = followOn ? selected : undefined
     const inside = drawBox(frame.cells, rect, { title: title(), style: frame.styles.style(frame.theme.muted) })
     const body = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
     inputFocus = false
@@ -211,8 +230,8 @@ export function createStreamPane(store: Store): StreamPane {
         ScrollArea.Viewport(root, area, (viewport) => {
           // Read while drawing, so the help line drawn after the pane shows this frame's focus.
           hasFocus = viewport.focused
-          // A filter that keeps no entry says so.
-          if (entries.length === 0 && query !== "") {
+          // A filter or a followed node that keeps no entry says so.
+          if (entries.length === 0 && (query !== "" || followed !== undefined)) {
             text(frame, viewport.rect.x, viewport.rect.y, "No entries match.", frame.theme.muted, viewport.rect)
           }
           const first = viewport.api.offset()
@@ -237,6 +256,9 @@ export function createStreamPane(store: Store): StreamPane {
     },
     focused: () => hasFocus,
     typing: () => inputFocus,
+    toggleFollow: () => {
+      followOn = !followOn
+    },
     openFilter: () => {
       if (editing) {
         refocus = true

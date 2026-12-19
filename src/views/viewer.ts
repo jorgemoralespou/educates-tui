@@ -132,6 +132,7 @@ const keymap = createKeymap([
   { keys: "a", action: "hide-stream", description: "hide stream" },
   { keys: "m", action: "maximize-stream", description: "maximize stream" },
   { keys: "/", action: "filter-stream", description: "filter stream" },
+  { keys: "f", action: "follow", description: "follow node" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
@@ -398,6 +399,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
         streamMode = "shown"
       }
       stream.openFilter()
+    } else if (action === "follow") {
+      stream.toggleFollow()
     } else if (action === "contexts") {
       openPicker()
     } else if (action === "help") {
@@ -548,7 +551,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       }
     }
     if (streamPane) {
-      stream.draw(frame, streamPane, streamMode === "maximized")
+      stream.draw(frame, streamPane, streamMode === "maximized", selectedNode())
     }
     const helpRect = { ...help, x: help.x + 1, columns: help.columns - 2 }
     if (message !== "") {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, describe, mock, test } from "node:test"
 import { createTestApp } from "tui"
 import { createFakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario } from "../runner/scenario.ts"
+import { flush, playScenario, type Scenario } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -65,6 +65,28 @@ async function open(size = { columns: 160, rows: 50 }, release = true) {
     settling = true
   }
   return { app, runner, scenario, store, quits: () => quits, quietly }
+}
+
+/**
+ * Prints a recorded object again with a new resource version and the phase `phase`: an Educates
+ * resource's under `status.educates`, an installer resource's under `status`.
+ */
+function changePhase(scenario: Scenario, watch: string, name: string, phase: string) {
+  const found = scenario.documents.findLast(
+    (document) => document.watch === watch && document.value.object.metadata.name === name,
+  )
+  assert.ok(found, `${watch} recorded ${name}`)
+  const object = found.value.object
+  const status = object.status ?? {}
+  const educates = status.educates
+  scenario.print(watch, {
+    type: "MODIFIED",
+    object: {
+      ...object,
+      metadata: { ...object.metadata, resourceVersion: `${name}-${phase}` },
+      status: educates ? { ...status, educates: { ...educates, phase } } : { ...status, phase },
+    },
+  })
 }
 
 /** The help line, the screen's last row. */
@@ -258,7 +280,7 @@ describe("the stream's filter", () => {
   })
 })
 
-describe("the stream's filter key", () => {
+describe("the stream's filter and follow keys", () => {
   afterEach(() => mock.timers.reset())
 
   test("/ shows a hidden stream to type the filter in", async () => {
@@ -271,12 +293,12 @@ describe("the stream's filter key", () => {
     assert.deepEqual(stream(app), [SESSION[6], SESSION[7], "/ deleted"])
   })
 
-  test("is listed in the help line and, with the filter's own keys, in the full help", async () => {
+  test("are listed in the help line and, with the filter's own keys, in the full help", async () => {
     const { app } = await open({ columns: 300, rows: 50 })
-    assert.match(helpLine(app), / · a hide stream · m maximize stream · \/ filter stream$/)
+    assert.match(helpLine(app), / · a hide stream · m maximize stream · \/ filter stream · f follow node$/)
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["/ filter stream", "enter keep filter", "escape clear filter"]) {
+    for (const row of ["/ filter stream", "f follow node", "enter keep filter", "escape clear filter"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the full help lists "${row}"`,
@@ -285,3 +307,102 @@ describe("the stream's filter key", () => {
   })
 })
 
+describe("the stream's follow", () => {
+  afterEach(() => mock.timers.reset())
+
+  const W01 = "16:56:25  WorkshopEnvironment solo-io-w01  phase Running → Failed"
+  const W05 = "16:56:25  WorkshopEnvironment solo-io-w05  phase Running → Failed"
+
+  test("f follows the selected node, keeping its entries and those below it, and moves with the selection", async () => {
+    const { app, scenario } = await open()
+    changePhase(scenario, "watch.workshopenvironments", "solo-io-w01", "Failed")
+    changePhase(scenario, "watch.workshopenvironments", "solo-io-w05", "Failed")
+    // The portal, then its first environment.
+    app.press("j")
+    app.press("j")
+    app.press("f")
+    assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w01")
+    assert.deepEqual(stream(app), [W01])
+
+    for (const _ of ["w02", "w03", "w04"]) {
+      app.press("j")
+    }
+    assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w04")
+    assert.deepEqual(stream(app), ["No entries match."])
+    app.press("j")
+    assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w05")
+    assert.deepEqual(stream(app), [...SESSION, W05])
+
+    // Up to the portal, then the Portals root: each keeps what is below it.
+    app.press("h")
+    assert.equal(title(app), "Activity · following TrainingPortal solo-io")
+    assert.deepEqual(stream(app), [...SESSION, W01, W05])
+    app.press("k")
+    assert.equal(title(app), "Activity · following Portals")
+    assert.deepEqual(stream(app), [...SESSION, W01, W05])
+
+    app.press("f")
+    assert.equal(title(app), "Activity")
+    assert.deepEqual(stream(app), [SUMMARY, ...SESSION, W01, W05])
+  })
+  test("following the health strip keeps the installer entries and the Events attributed to it", async () => {
+    const { app, scenario } = await open()
+    changePhase(scenario, "watch.workshopenvironments", "solo-io-w01", "Failed")
+    changePhase(scenario, "watch.lookupservices", "cluster", "Installing")
+    const recorded = scenario.documents.find((document) => document.watch === "watch.warning-events")?.value
+    assert.ok(recorded)
+    // The recorded Event, about a pod in educates, at a local time.
+    const namespace = "educates"
+    scenario.print("watch.warning-events", {
+      type: "ADDED",
+      object: {
+        ...recorded.object,
+        metadata: { ...recorded.object.metadata, name: "manager.1", namespace, resourceVersion: "manager.1-1" },
+        involvedObject: { apiVersion: "v1", kind: "Pod", name: "session-manager-6f7c9d-q8x2l", namespace },
+        reason: "BackOff",
+        message: "Back-off restarting failed container",
+        lastTimestamp: new Date(2026, 11, 19, 16, 58, 23).toISOString(),
+      },
+    })
+    app.press("shift+tab")
+    assert.equal(app.focused(), "strip/content")
+    app.press("f")
+    assert.equal(title(app), "Activity · following Health")
+    assert.deepEqual(stream(app), [
+      "16:56:25  LookupService cluster  phase Ready → Installing",
+      "16:58:23  Pod session-manager-6f7c9d-q8x2l  BackOff: Back-off restarting failed container",
+    ])
+  })
+
+  test("combines with the filter, and the title names both", async () => {
+    const { app, scenario } = await open()
+    changePhase(scenario, "watch.workshopenvironments", "solo-io-w05", "Failed")
+    for (const key of ["j", "j", "j", "j", "j", "j", "f", "/"]) {
+      app.press(key)
+    }
+    app.type("allocat")
+    app.press("enter")
+    assert.equal(title(app), 'Activity · filter "allocat" · following WorkshopEnvironment solo-io-w05')
+    assert.deepEqual(
+      stream(app),
+      SESSION.filter((line) => line.includes("Allocat")),
+    )
+    // Following another node keeps the filter.
+    app.press("k")
+    assert.equal(title(app), 'Activity · filter "allocat" · following WorkshopEnvironment solo-io-w04')
+    assert.deepEqual(stream(app), ["No entries match."])
+  })
+
+  test("follows the selection to its parent when the followed node goes", async () => {
+    const { app, scenario } = await open(undefined, false)
+    scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
+    // The session, under its environment, which opens with l.
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "j", "f"]) {
+      app.press(key)
+    }
+    assert.equal(title(app), "Activity · following WorkshopSession solo-io-w05-7ctf")
+    scenario.release()
+    assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w05")
+    assert.deepEqual(stream(app), SESSION)
+  })
+})
