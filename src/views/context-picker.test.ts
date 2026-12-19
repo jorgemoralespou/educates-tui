@@ -305,6 +305,23 @@ describe("the context picker", () => {
     assert.equal(highlightedRow(app), "▾ Portals")
   })
 
+  test("the stream's filter and follow start over too", async () => {
+    const opened = await open()
+    const { app } = opened
+    press(app, "f", "/")
+    app.type("Context")
+    app.press("enter")
+    /** The stream pane's title, from its top border. */
+    const title = () => {
+      const top = app.find("Activity")
+      assert.ok(top)
+      return (app.screen()[top.y] ?? "").slice(top.x).replace(/\s*─*╮?$/, "")
+    }
+    assert.equal(title(), 'Activity · filter "Context" · following Portals')
+    await switchToSolo(opened)
+    assert.equal(title(), "Activity")
+  })
+
   test("the Events tab lists the new context's Warning Events, and none of the old one's", async () => {
     const warnings = ["get", "events", "--all-namespaces", "--field-selector", "type=Warning", "-o", "json"]
     /** A Warning Event about a pod in the environment solo-io-w01, which both contexts have. */
