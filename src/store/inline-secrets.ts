@@ -1,0 +1,88 @@
+import type { KubeObject } from "../sources/kube.ts"
+
+/** What a portal's inline password or client secret shows in place of its value: the Status's mask. */
+export const SECRET_MASK = "••••••••"
+
+/**
+ * Where a TrainingPortal can hold its credentials inline: the admin and robot passwords and the
+ * robot client's secret, in its spec, as the deprecated `credentials` and `clients` fields set
+ * them, and in its status, where older releases reported them.
+ */
+const INLINE_SECRETS: readonly (readonly string[])[] = [
+  ["spec", "portal", "credentials", "admin", "password"],
+  ["spec", "portal", "credentials", "robot", "password"],
+  ["spec", "portal", "clients", "robot", "secret"],
+  ["status", "educates", "credentials", "admin", "password"],
+  ["status", "educates", "credentials", "robot", "password"],
+  ["status", "educates", "clients", "robot", "secret"],
+]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+/**
+ * `value` with `change` made to what it holds at `path`, the records on the way copied, or
+ * `value` itself when it holds nothing there or the change leaves it as it was.
+ */
+function updated(value: unknown, path: readonly string[], change: (held: unknown) => unknown): unknown {
+  const [key, ...rest] = path
+  if (key === undefined) {
+    return change(value)
+  }
+  if (!isRecord(value) || !(key in value)) {
+    return value
+  }
+  const held = value[key]
+  const next = updated(held, rest, change)
+  if (next === held) {
+    return value
+  }
+  // Copied field by field: natively, a spread can order the fields otherwise (scriptc's SC6014).
+  const copy: Record<string, unknown> = {}
+  for (const [field, kept] of Object.entries(value)) {
+    copy[field] = field === key ? next : kept
+  }
+  return copy
+}
+
+/** `value` with every inline secret it holds masked. */
+function masked(value: unknown): unknown {
+  return INLINE_SECRETS.reduce(
+    (object, path) => updated(object, path, (held) => (typeof held === "string" ? SECRET_MASK : held)),
+    value,
+  )
+}
+
+/**
+ * An annotation's text with the inline secrets of the object it holds as JSON masked, as
+ * `kubectl.kubernetes.io/last-applied-configuration` and `kopf.zalando.org/last-handled-configuration`
+ * hold the portal's spec, or the text itself when it holds none.
+ */
+function maskedAnnotation(text: unknown): unknown {
+  if (typeof text !== "string") {
+    return text
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return text
+  }
+  const next = masked(parsed)
+  return next === parsed ? text : `${JSON.stringify(next)}${text.endsWith("\n") ? "\n" : ""}`
+}
+
+/**
+ * A TrainingPortal with the credentials it holds inline masked, in the object and in the
+ * annotations that repeat its spec: what the store keeps of it, so no view can show them.
+ */
+export function withoutInlineSecrets(portal: KubeObject): KubeObject {
+  let object = masked(portal)
+  const metadata = isRecord(object) ? object.metadata : undefined
+  const annotations = isRecord(metadata) && isRecord(metadata.annotations) ? metadata.annotations : {}
+  for (const key of Object.keys(annotations)) {
+    object = updated(object, ["metadata", "annotations", key], maskedAnnotation)
+  }
+  return object === portal ? portal : (object as KubeObject)
+}

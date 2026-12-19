@@ -8,6 +8,7 @@ import {
   type WatchEvent,
 } from "../sources/kube.ts"
 import type { PodScope } from "../sources/pods.ts"
+import { withoutInlineSecrets } from "./inline-secrets.ts"
 import { conditionGroup, type PhaseGroup, phaseGroup } from "./phase.ts"
 
 /** A session in the tree. */
@@ -685,8 +686,12 @@ export function createStore(launched = ""): Store {
     return objects
   }
 
-  /** Puts an object in the store, and says how that changed it, or null when it didn't. */
-  function put(kind: Kind, object: KubeObject): Applied | null {
+  /**
+   * Puts an object in the store, and says how that changed it, or null when it didn't. A portal's
+   * inline credentials are masked first: the store never holds them.
+   */
+  function put(kind: Kind, given: KubeObject): Applied | null {
+    const object = kind === "TrainingPortal" ? withoutInlineSecrets(given) : given
     const objects = heldOf(kind)
     const name = nameOf(object)
     const before = objects.get(name)

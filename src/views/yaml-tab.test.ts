@@ -344,3 +344,68 @@ describe("the YAML tab, as the object changes", () => {
     assert.equal(tabRows(app)[0], "metadata:")
   })
 })
+
+describe("a portal's inline credentials", () => {
+  // Fake values a portal can hold inline: its admin and robot passwords and its robot client's secret.
+  const ADMIN = "inline-admin-password" // betterleaks:allow
+  const ROBOT = "inline-robot-password" // betterleaks:allow
+  const CLIENT = "inline-robot-client-secret" // betterleaks:allow
+  const MASK = "••••••••"
+
+  /** The credentials and clients a portal's spec, or its status in older releases, holds inline. */
+  function inline(admin: string, robot: string, client: string) {
+    return {
+      credentials: { admin: { username: "educates", password: admin }, robot: { username: "robot", password: robot } },
+      clients: { robot: { id: "robot-client", secret: client } },
+    }
+  }
+
+  /** The recorded portal with its credentials inline, in its spec, its status and the annotations that repeat its spec. */
+  function withInline(admin: string, robot: string, client: string) {
+    const recorded = listed("healthy-install", "trainingportals", "solo-io")
+    const portal = { ...(recorded.spec?.portal as Record<string, unknown>), ...inline(admin, robot, client) }
+    const spec = { ...recorded.spec, portal }
+    const applied = { apiVersion: recorded.apiVersion, kind: recorded.kind, metadata: { name: "solo-io" }, spec }
+    const handled = { spec, metadata: { labels: { "educates-sites.educates.dev/site": "solo-io" } } }
+    return {
+      ...recorded,
+      metadata: {
+        ...recorded.metadata,
+        annotations: {
+          "kopf.zalando.org/last-handled-configuration": `${JSON.stringify(handled)}\n`,
+          "kubectl.kubernetes.io/last-applied-configuration": `${JSON.stringify(applied)}\n`,
+        },
+        resourceVersion: "1",
+      },
+      spec,
+      status: { educates: { ...recorded.status?.educates, ...inline(admin, robot, client) } },
+    }
+  }
+
+  test("show masked in the YAML tab, in the spec, the status and the annotations, and nowhere on the screen", async () => {
+    // Its annotations repeat its spec on one line of about 2,500 columns.
+    const { app, scenario } = await open("healthy-install", { columns: 4400, rows: 200 })
+    scenario.print("watch.trainingportals", { type: "MODIFIED", object: withInline(ADMIN, ROBOT, CLIENT) })
+    app.press("j")
+    app.press("4")
+    const screen = app.screen().join("\n")
+    for (const secret of [ADMIN, ROBOT, CLIENT]) {
+      assert.ok(!screen.includes(secret), `the screen shows ${secret}`)
+    }
+    assert.deepEqual(load(tabRows(app).join("\n")), withInline(MASK, MASK, MASK))
+  })
+
+  test("never reach the store", async () => {
+    const runner = createFakeRunner()
+    const scenario = playScenario(runner, "healthy-install")
+    const store = createStore()
+    startSources({ runner, context: scenario.context, store })
+    await flush()
+    scenario.print("watch.trainingportals", { type: "MODIFIED", object: withInline(ADMIN, ROBOT, CLIENT) })
+    const id = "TrainingPortal/solo-io"
+    const held = JSON.stringify([store.object(id), store.details(id), store.stream()])
+    for (const secret of [ADMIN, ROBOT, CLIENT]) {
+      assert.ok(!held.includes(secret), `the store holds ${secret}`)
+    }
+  })
+})
