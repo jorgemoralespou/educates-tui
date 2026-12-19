@@ -276,6 +276,52 @@ describe("the Portals tree", () => {
     assert.equal(highlighted(app), "Portals")
   })
 
+  test("has a Workshops root below the Portals, collapsed at start, listing every workshop by name with its title", async () => {
+    // Wide enough for the longest title: the tree pane is 88 of the screen's 220 columns.
+    const { app } = await open("healthy-install", { columns: 220, rows: 60 })
+    assert.match(rows(app)[12] ?? "", /^ {6}solo-io-w11\b/)
+    assert.equal(rows(app)[13], "▸ Workshops")
+    assert.equal(rows(app)[14], "")
+
+    app.press("end")
+    assert.equal(highlighted(app), "▸ Workshops")
+    app.press("l")
+    assert.deepEqual(rows(app).slice(13, 26), [
+      "▾ Workshops",
+      "    lab-a01-kagent-getting-started  Getting Started with kagent",
+      "    lab-a01-llm-consumption  Program agentgateway for LLM Consumption",
+      "    lab-a02-operations-agent  Operate the Cluster with an Agent",
+      "    lab-a03-agent-skills  Build AI Agents with Agent Skills",
+      "    lab-a04-llm-guardrails  Apply LLM Guardrails with agentgateway",
+      "    lab-b01-federate-mcp  Federate MCP Servers with agentgateway",
+      "    lab-b01-kmcp-servers  Build, Run and Deploy MCP Servers with kmcp",
+      "    lab-b02-agent-mcp-tools  Give Agents Custom MCP Tools",
+      "    lab-b03-mcp-oauth  Secure Your MCP Servers with OAuth",
+      "    lab-c01-agents-over-a2a  Talk to Agents over A2A",
+      "    lab-c02-delegate-from-a-coding-agent  Delegate to kagent from Your Coding Agent",
+      "",
+    ])
+    const title = app.find("Getting Started with kagent")
+    assert.ok(title)
+    assert.ok(app.cell(title.x, title.y).dim, "a workshop's title is muted")
+  })
+
+  test("follows the workshops watch, and moves a deleted workshop's selection to the Workshops root", async () => {
+    const { app, scenario } = await open("healthy-install", { columns: 180, rows: 60 })
+    app.press("end")
+    app.press("l")
+    app.press("j")
+    assert.equal(highlighted(app), "lab-a01-kagent-getting-started  Getting Started with kagent")
+
+    scenario.print("watch.workshops", madeFrom(scenario, "watch.workshops", { name: "intro" }))
+    assert.equal(rows(app)[14]?.trim(), "intro  Getting Started with kagent")
+    assert.equal(highlighted(app), "lab-a01-kagent-getting-started  Getting Started with kagent")
+
+    scenario.print("watch.workshops", madeFrom(scenario, "watch.workshops", { type: "DELETED" }))
+    assert.equal(highlighted(app), "▾ Workshops")
+    assert.ok(!shows(app, "lab-a01-kagent-getting-started"))
+  })
+
   test("lists the tree's keys in the full help", async () => {
     const { app } = await open("healthy-install")
     app.press("?")

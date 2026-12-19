@@ -3,8 +3,10 @@ import type { PhaseGroup } from "../store/phase.ts"
 import type { EnvironmentNode, Store, Tree as StoreTree } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
 
-/** The Portals root's id. Every other node's id is its kind and name, so the two never clash. */
+/** The Portals root's id. Every node but a root has its kind and name for its id, so none clash. */
 const ROOT = "Portals"
+/** The Workshops root's id. */
+const WORKSHOPS = "Workshops"
 
 /** What a row shows: a name in its phase group's colour, then muted details. */
 interface Shown {
@@ -49,7 +51,10 @@ function load(environment: EnvironmentNode) {
 
 /** The tree's items from the store's tree, what each row shows, and each node's parent. */
 function build(tree: StoreTree) {
-  const shown = new Map<string, Shown>([[ROOT, { name: "Portals", details: "" }]])
+  const shown = new Map<string, Shown>([
+    [ROOT, { name: "Portals", details: "" }],
+    [WORKSHOPS, { name: "Workshops", details: "" }],
+  ])
   const parents = new Map<string, string>()
   const portals = tree.portals.map((portal): TreeItem => {
     shown.set(portal.id, {
@@ -74,7 +79,16 @@ function build(tree: StoreTree) {
     })
     return { value: portal.id, label: portal.name, children: environments }
   })
-  const items: TreeItem[] = [{ value: ROOT, label: "Portals", children: portals }]
+  // A workshop has no phase, so its name keeps the tree's own style.
+  const workshops = tree.workshops.map((workshop): TreeItem => {
+    shown.set(workshop.id, { name: workshop.name, details: workshop.title ?? "" })
+    parents.set(workshop.id, WORKSHOPS)
+    return { value: workshop.id, label: workshop.name }
+  })
+  const items: TreeItem[] = [
+    { value: ROOT, label: "Portals", children: portals },
+    { value: WORKSHOPS, label: "Workshops", children: workshops },
+  ]
   return { items, shown, parents }
 }
 
