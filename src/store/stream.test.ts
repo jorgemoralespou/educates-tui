@@ -4,7 +4,7 @@ import { afterEach, describe, mock, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
 import { flush, notInstalled, playScenario, recordedFailure } from "../runner/scenario.ts"
 import { RESOURCES, startSources } from "../sources/sources.ts"
-import { createStore, type StreamEntry } from "./store.ts"
+import { createStore, PORTALS_ROOT, type StreamEntry, WITHOUT_PORTAL } from "./store.ts"
 
 const PORTALS = "trainingportals.training.educates.dev"
 
@@ -55,7 +55,12 @@ describe("the store's stream", () => {
     scenario.releaseThrough((document) => document === sessions[0])
     mock.timers.tick(2000)
     scenario.release()
-    const session = ["WorkshopSession/solo-io-w05-7ctf", "WorkshopEnvironment/solo-io-w05", "TrainingPortal/solo-io"]
+    const session = [
+      "WorkshopSession/solo-io-w05-7ctf",
+      "WorkshopEnvironment/solo-io-w05",
+      "TrainingPortal/solo-io",
+      PORTALS_ROOT,
+    ]
     assert.deepEqual(since()[0], {
       seq: 1,
       time: 1_000_000,
@@ -230,13 +235,13 @@ describe("the store's stream", () => {
     )
   })
 
-  test("gives an environment's phase change its new message, and relates the environment to its portal", async () => {
+  test("gives an environment's phase change its new message, and relates the environment to its portal or to the group", async () => {
     const { runner, scenario, since } = await watching("throwaway-environments")
     scenario.release()
     // The same environments, recorded later: the failing one turns Failed, then both are deleted.
     playScenario(runner, "failing-environment").release()
-    const orphan = ["WorkshopEnvironment/educates-tui-fixture-orphan"]
-    const failing = ["WorkshopEnvironment/educates-tui-fixture-failing"]
+    const orphan = ["WorkshopEnvironment/educates-tui-fixture-orphan", WITHOUT_PORTAL]
+    const failing = ["WorkshopEnvironment/educates-tui-fixture-failing", WITHOUT_PORTAL]
     const missing = "Workshop educates-tui-missing-workshop is not available."
     assert.deepEqual(
       since().map((entry) => [line(entry), entry.group, entry.nodes]),
@@ -265,7 +270,12 @@ describe("the store's stream", () => {
       since()
         .slice(-1)
         .map((entry) => [line(entry), entry.nodes]),
-      [["WorkshopEnvironment solo-io-w01 phase Running → Failed", ["WorkshopEnvironment/solo-io-w01", "TrainingPortal/solo-io"]]],
+      [
+        [
+          "WorkshopEnvironment solo-io-w01 phase Running → Failed",
+          ["WorkshopEnvironment/solo-io-w01", "TrainingPortal/solo-io", PORTALS_ROOT],
+        ],
+      ],
     )
   })
 

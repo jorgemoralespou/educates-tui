@@ -1,17 +1,14 @@
 import { type Frame, type Key, type Rect, type StyleInput, text, Tree, type TreeItem, truncate, widthOf } from "tui"
 import type { PhaseGroup } from "../store/phase.ts"
-import type { EnvironmentNode, Store, Tree as StoreTree } from "../store/store.ts"
+import {
+  type EnvironmentNode,
+  PORTALS_ROOT,
+  type Store,
+  type Tree as StoreTree,
+  WITHOUT_PORTAL,
+  WORKSHOPS_ROOT,
+} from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
-
-/**
- * The Portals root's id. Every node but the roots and the group has its kind and name for its id,
- * so none clash.
- */
-const ROOT = "Portals"
-/** The Workshops root's id. */
-const WORKSHOPS = "Workshops"
-/** The id of the group of environments without a portal, which sits between the two roots. */
-const WITHOUT_PORTAL = "WithoutPortal"
 
 /** What a row shows: a name in its phase group's colour, then muted details. */
 interface Shown {
@@ -57,8 +54,8 @@ function load(environment: EnvironmentNode) {
 /** The tree's items from the store's tree, what each row shows, and each node's parent. */
 function build(tree: StoreTree) {
   const shown = new Map<string, Shown>([
-    [ROOT, { name: "Portals", details: "" }],
-    [WORKSHOPS, { name: "Workshops", details: "" }],
+    [PORTALS_ROOT, { name: "Portals", details: "" }],
+    [WORKSHOPS_ROOT, { name: "Workshops", details: "" }],
   ])
   const parents = new Map<string, string>()
 
@@ -84,17 +81,17 @@ function build(tree: StoreTree) {
       group: portal.group,
       details: plural(portal.environments.length, "environment"),
     })
-    parents.set(portal.id, ROOT)
+    parents.set(portal.id, PORTALS_ROOT)
     const environments = portal.environments.map((environment) => environmentItem(environment, portal.id))
     return { value: portal.id, label: portal.name, children: environments }
   })
   // A workshop has no phase, so its name keeps the tree's own style.
   const workshops = tree.workshops.map((workshop): TreeItem => {
     shown.set(workshop.id, { name: workshop.name, details: workshop.title ?? "" })
-    parents.set(workshop.id, WORKSHOPS)
+    parents.set(workshop.id, WORKSHOPS_ROOT)
     return { value: workshop.id, label: workshop.name }
   })
-  const items: TreeItem[] = [{ value: ROOT, label: "Portals", children: portals }]
+  const items: TreeItem[] = [{ value: PORTALS_ROOT, label: "Portals", children: portals }]
   // The group is there only while it has an environment.
   if (tree.environmentsWithoutPortal.length > 0) {
     const label = "Environments without a portal"
@@ -104,7 +101,7 @@ function build(tree: StoreTree) {
     )
     items.push({ value: WITHOUT_PORTAL, label, children: environments })
   }
-  items.push({ value: WORKSHOPS, label: "Workshops", children: workshops })
+  items.push({ value: WORKSHOPS_ROOT, label: "Workshops", children: workshops })
   return { items, shown, parents }
 }
 
@@ -145,8 +142,8 @@ function drawRow(item: TreePart, shown: Shown | undefined) {
 }
 
 export function createPortalTree(store: Store): PortalTree {
-  let expanded: readonly string[] = [ROOT]
-  let highlighted = ROOT
+  let expanded: readonly string[] = [PORTALS_ROOT]
+  let highlighted = PORTALS_ROOT
   /** The highlighted node's parents when it was last drawn: where the highlight goes if it goes. */
   let ancestors: readonly string[] = []
   /** The portals and the group drawn before: each opens the first time it appears. */
@@ -171,7 +168,7 @@ export function createPortalTree(store: Store): PortalTree {
       expanded = [...expanded, ...opened]
     }
     if (!shown.has(highlighted)) {
-      highlighted = ancestors.find((id) => shown.has(id)) ?? ROOT
+      highlighted = ancestors.find((id) => shown.has(id)) ?? PORTALS_ROOT
     }
     ancestors = ancestorsOf(highlighted, parents)
 

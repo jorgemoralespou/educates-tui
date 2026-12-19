@@ -3,7 +3,7 @@ import { afterEach, describe, mock, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
 import { flush, playScenario, recordedFailure, type Scenario, type WatchDocument } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
-import { createStore, type StreamEntry } from "./store.ts"
+import { createStore, PORTALS_ROOT, type StreamEntry } from "./store.ts"
 
 /** What kubectl's `get` names for the Warning Events of every namespace. */
 const WARNINGS = ["events", "--all-namespaces", "--field-selector", "type=Warning"]
@@ -134,7 +134,7 @@ describe("the store's Warning Events", () => {
         text: `Unhealthy: ${PROBE}`,
         // Drawn in the theme's warning colour.
         group: "progressing",
-        nodes: [PORTAL],
+        nodes: [PORTAL, PORTALS_ROOT],
       },
     ])
   })
@@ -142,7 +142,7 @@ describe("the store's Warning Events", () => {
   test("give an Event in a portal's namespace to the portal", async () => {
     const { store, attributed } = await watching()
     const nodes = attributed({ name: "portal.1", namespace: "solo-io-ui", about: PORTAL_POD })
-    assert.deepEqual(nodes, [PORTAL])
+    assert.deepEqual(nodes, [PORTAL, PORTALS_ROOT])
     assert.deepEqual(store.events(PORTAL), [
       {
         id: "solo-io-ui/portal.1",
@@ -159,7 +159,7 @@ describe("the store's Warning Events", () => {
   test("give an Event in an environment's namespace to the environment, and relate it to its portal", async () => {
     const { store, attributed } = await watching()
     const nodes = attributed({ name: "env.1", namespace: "solo-io-w05", about: REGISTRY })
-    assert.deepEqual(nodes, [ENVIRONMENT, PORTAL])
+    assert.deepEqual(nodes, [ENVIRONMENT, PORTAL, PORTALS_ROOT])
     assert.deepEqual(
       store.events(ENVIRONMENT).map((event) => event.id),
       ["solo-io-w05/env.1"],
@@ -172,11 +172,11 @@ describe("the store's Warning Events", () => {
     const inEnvironment = (name: string, about: Changes["about"]) => attributed({ name, namespace: "solo-io-w05", about })
     const pod = { kind: "Pod", name: "solo-io-w05-7ctf-f4945b647-f7qtv" }
     const deployment = { apiVersion: "apps/v1", kind: "Deployment", name: "solo-io-w05-7ctf" }
-    assert.deepEqual(inEnvironment("pod.1", pod), [SESSION, ENVIRONMENT, PORTAL])
-    assert.deepEqual(inEnvironment("deploy.1", deployment), [SESSION, ENVIRONMENT, PORTAL])
+    assert.deepEqual(inEnvironment("pod.1", pod), [SESSION, ENVIRONMENT, PORTAL, PORTALS_ROOT])
+    assert.deepEqual(inEnvironment("deploy.1", deployment), [SESSION, ENVIRONMENT, PORTAL, PORTALS_ROOT])
     // Named after no session of the environment.
     const other = { kind: "Pod", name: "solo-io-w05-7ctfx-6b7f9-x2k4p" }
-    assert.deepEqual(inEnvironment("pod.2", other), [ENVIRONMENT, PORTAL])
+    assert.deepEqual(inEnvironment("pod.2", other), [ENVIRONMENT, PORTAL, PORTALS_ROOT])
     assert.deepEqual(
       store
         .events(SESSION)
@@ -190,7 +190,7 @@ describe("the store's Warning Events", () => {
     const { store, attributed } = await watching()
     const vcluster = { kind: "Pod", name: "vcluster-0" }
     const nodes = attributed({ name: "session.1", namespace: "solo-io-w05-7ctf", about: vcluster })
-    assert.deepEqual(nodes, [SESSION, ENVIRONMENT, PORTAL])
+    assert.deepEqual(nodes, [SESSION, ENVIRONMENT, PORTAL, PORTALS_ROOT])
     assert.deepEqual(
       store.events(SESSION).map((event) => event.id),
       ["solo-io-w05-7ctf/session.1"],
@@ -204,7 +204,7 @@ describe("the store's Warning Events", () => {
     const environment = { apiVersion: training, kind: "WorkshopEnvironment", name: "solo-io-w05" }
     const kopf = (name: string, about: Changes["about"]) =>
       attributed({ name, namespace: "educates", about, reason: "Error", message: failed })
-    assert.deepEqual(kopf("solo-io-w05.1", environment), [ENVIRONMENT, PORTAL])
+    assert.deepEqual(kopf("solo-io-w05.1", environment), [ENVIRONMENT, PORTAL, PORTALS_ROOT])
     assert.deepEqual(
       store.events(ENVIRONMENT).map((event) => [event.reason, event.kind, event.name, event.message]),
       [["Error", "WorkshopEnvironment", "solo-io-w05", failed]],

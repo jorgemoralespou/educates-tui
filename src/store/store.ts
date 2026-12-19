@@ -320,8 +320,11 @@ export interface Store {
    * those in the namespaces it owns.
    */
   events(id: string): WarningEvent[]
-  /** The activity stream since launch, or since the last reset, oldest first. */
-  stream(): readonly StreamEntry[]
+  /**
+   * The activity stream since launch, or since the last reset, oldest first. Following the node
+   * `followed` keeps the entries that relate to it or to any node below it.
+   */
+  stream(followed?: string): readonly StreamEntry[]
   /**
    * Starts over for the context `context`, as a context switch does: every object, watch state,
    * Warning Event and stream entry goes, and the next first lists are a baseline again, summed up
@@ -340,6 +343,12 @@ export interface Store {
 
 /** The health strip's node id: no kind's, so no other node's id clashes with it. */
 export const HEALTH = "Health"
+/** The Portals root's node id. Every node but the roots, the group and the strip has its kind and name for its id. */
+export const PORTALS_ROOT = "Portals"
+/** The id of the group of environments without a portal, which sits between the two roots. */
+export const WITHOUT_PORTAL = "WithoutPortal"
+/** The Workshops root's node id. */
+export const WORKSHOPS_ROOT = "Workshops"
 
 /** The groups of the Educates resources. */
 const EDUCATES_GROUPS = ["training.educates.dev", "config.educates.dev", "platform.educates.dev"]
@@ -700,9 +709,30 @@ export function createStore(launched = ""): Store {
   }
 
   /**
-   * The ids of the nodes an object of `kind` relates to: its own, then its environment's and its
-   * portal's. An allocation is shown with its session, so it relates to the session's nodes, and
-   * an installer resource with the health strip.
+   * Whether an environment that names the portal `portal` goes in the group of environments
+   * without a portal: when it names none, or one the store doesn't hold once the portals' first
+   * list is in. Until then, one that names a portal is taken to belong to it.
+   */
+  function withoutPortal(portal: string | undefined) {
+    const portals = held.get("TrainingPortal")
+    return portal === undefined || (portals !== undefined && !portals.has(portal))
+  }
+
+  /**
+   * The ids of the nodes above an environment that names the portal `portal`: the portal's and
+   * the Portals root's, or the group's.
+   */
+  function aboveEnvironment(portal: string | undefined): string[] {
+    if (portal === undefined || withoutPortal(portal)) {
+      return [WITHOUT_PORTAL]
+    }
+    return [idOf("TrainingPortal", portal), PORTALS_ROOT]
+  }
+
+  /**
+   * The ids of the nodes an object of `kind` relates to: its own, then the nodes above it in the
+   * tree up to its root or the group. An allocation is shown with its session, so it relates to
+   * the session's nodes, and an installer resource with the health strip.
    */
   function nodesOf(kind: Kind, object: KubeObject): string[] {
     if (installerKind(kind) !== undefined) {
@@ -711,10 +741,12 @@ export function createStore(launched = ""): Store {
     const name = nameOf(object)
     const labels = object.metadata?.labels
     switch (kind) {
-      case "WorkshopEnvironment": {
-        const portal = portalOf(object)
-        return [idOf(kind, name), ...(portal === undefined ? [] : [idOf("TrainingPortal", portal)])]
-      }
+      case "TrainingPortal":
+        return [idOf(kind, name), PORTALS_ROOT]
+      case "Workshop":
+        return [idOf(kind, name), WORKSHOPS_ROOT]
+      case "WorkshopEnvironment":
+        return [idOf(kind, name), ...aboveEnvironment(portalOf(object))]
       case "WorkshopSession":
       case "WorkshopAllocation": {
         const session = kind === "WorkshopAllocation" ? (labels?.[SESSION_LABEL] ?? name) : name
@@ -724,7 +756,7 @@ export function createStore(launched = ""): Store {
         return [
           idOf("WorkshopSession", session),
           ...(environment === undefined ? [] : [idOf("WorkshopEnvironment", environment)]),
-          ...(portal === undefined ? [] : [idOf("TrainingPortal", portal)]),
+          ...(environment === undefined && portal === undefined ? [] : aboveEnvironment(portal)),
         ]
       }
       default:
@@ -903,14 +935,8 @@ export function createStore(launched = ""): Store {
         title: workshop.spec?.title,
       }),
     )
-    const names = new Set(portals.map((portal) => portal.name))
-    // The store holds a kind once its first list is in.
-    const portalsListed = held.has("TrainingPortal")
     const environmentsWithoutPortal = environments
-      .filter((environment) => {
-        const portal = portalOf(environment)
-        return portal === undefined || (portalsListed && !names.has(portal))
-      })
+      .filter((environment) => withoutPortal(portalOf(environment)))
       .map((environment) => environmentNode(environment, sessions))
       .sort(byName)
     return { portals: portals.sort(byName), environmentsWithoutPortal, workshops: workshops.sort(byName) }
@@ -1190,7 +1216,8 @@ export function createStore(launched = ""): Store {
         .filter((kept) => kept.nodes[0] === id)
         .map((kept) => kept.warning)
         .sort((a, b) => b.time - a.time),
-    stream: () => [...entries],
+    stream: (followed) =>
+      followed === undefined ? [...entries] : entries.filter((entry) => entry.nodes.includes(followed)),
     reset: (next) => {
       context = next
       held.clear()
