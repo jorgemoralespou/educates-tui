@@ -177,3 +177,67 @@ export function parsePodEvent(document: string): PodEvent | null {
     return null
   }
 }
+
+/**
+ * A Kubernetes Event, typed by the fields the stream and the Events tab read. kubectl prints the
+ * timestamps an Event doesn't use, and an Event's own series, as `null`, which a native build
+ * checks against the type: those fields allow it.
+ */
+export interface KubeEvent {
+  metadata?: {
+    name?: string
+    namespace?: string
+    resourceVersion?: string
+    creationTimestamp?: string
+  }
+  /** What the Event is about. */
+  involvedObject?: {
+    apiVersion?: string
+    kind?: string
+    name?: string
+    namespace?: string
+  }
+  type?: string
+  reason?: string
+  message?: string
+  /** How many times it happened, for an Event that doesn't count in a series. */
+  count?: number | null
+  firstTimestamp?: string | null
+  lastTimestamp?: string | null
+  /** When it happened, for an Event made through `events.k8s.io`, which leaves the timestamps out. */
+  eventTime?: string | null
+  /** How many times, and when last, an `events.k8s.io` Event happened again. */
+  series?: { count?: number | null; lastObservedTime?: string | null } | null
+}
+
+/** One event of the Event watch. */
+export interface KubeEventChange {
+  type: "ADDED" | "MODIFIED" | "DELETED"
+  object: KubeEvent
+}
+
+/** The Events of a `kubectl get events -o json` list, or null when the document isn't one. */
+export function parseEventList(document: string): KubeEvent[] | null {
+  try {
+    const list = JSON.parse(document) as { items?: KubeEvent[] }
+    return list.items ?? null
+  } catch {
+    return null
+  }
+}
+
+/** An Event watch event that adds, changes or deletes an Event, or null for any other document. */
+export function parseEventChange(document: string): KubeEventChange | null {
+  try {
+    const raw = JSON.parse(document) as RawWatchEvent
+    const type = raw.type
+    if (type !== "ADDED" && type !== "MODIFIED" && type !== "DELETED") {
+      return null
+    }
+    // An error event's object is a Status, whose `status` is a string: check the object only now.
+    const object = raw.object as KubeEvent
+    return { type, object }
+  } catch {
+    return null
+  }
+}

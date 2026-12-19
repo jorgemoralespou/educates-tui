@@ -16,16 +16,18 @@ const RESOURCES = [
   "sessionmanagers.platform.educates.dev",
   "lookupservices.platform.educates.dev",
 ]
+/** What kubectl's `get` names for the Warning Events of every namespace. */
+const WARNINGS = "events --all-namespaces --field-selector type=Warning"
 
 describe("the sources", () => {
-  test("list each kind once, then watch it, all with --context", async () => {
+  test("list each kind once, then watch it, and the Warning Events of every namespace, all with --context", async () => {
     const runner = createFakeRunner()
     playScenario(runner, "healthy-install")
     startSources({ runner, context: "kind-educates", store: createStore() })
     await flush()
 
-    const lists = RESOURCES.map((resource) => `kubectl --context kind-educates get ${resource} -o json`)
-    const watches = RESOURCES.map(
+    const lists = [...RESOURCES, WARNINGS].map((resource) => `kubectl --context kind-educates get ${resource} -o json`)
+    const watches = [...RESOURCES, WARNINGS].map(
       (resource) => `kubectl --context kind-educates get ${resource} --watch --output-watch-events -o json`,
     )
     assert.deepEqual([...runner.started].sort(), [...lists, ...watches].sort())
@@ -51,6 +53,24 @@ describe("the sources", () => {
 
     assert.ok(runner.started.includes(portals))
     assert.ok(!runner.started.some((line) => line.includes("trainingportals") && line.includes("--watch")))
+  })
+
+  test("start the Warning Event watch only once every Educates resource's first list is in", async () => {
+    const runner = createFakeRunner()
+    playScenario(runner, "healthy-install")
+    const portals = runner.on("kubectl --context kind-educates get trainingportals.training.educates.dev -o json").cue()
+    startSources({ runner, context: "kind-educates", store: createStore() })
+    await flush()
+    const warnings = `kubectl --context kind-educates get ${WARNINGS} -o json`
+    assert.ok(!runner.started.includes(warnings), "no Event is listed while the portals' list runs")
+
+    portals.print('{"apiVersion": "v1", "items": [], "kind": "List"}\n')
+    portals.end()
+    await flush()
+    assert.deepEqual(
+      runner.started.filter((line) => line.includes(" events ")),
+      [warnings, `kubectl --context kind-educates get ${WARNINGS} --watch --output-watch-events -o json`],
+    )
   })
 
   test("read kubectl's output as JSON documents, wherever the pieces break", async () => {

@@ -1,7 +1,7 @@
 import type { ProcessExit, ProcessHandle, ProcessRunner } from "../runner/process-runner.ts"
 import type { Store, WatchState } from "../store/store.ts"
 import { createDocumentSplitter } from "./json-documents.ts"
-import { type Kind, parseList, parseWatchEvent } from "./kube.ts"
+import { type Kind, parseEventChange, parseEventList, parseList, parseWatchEvent } from "./kube.ts"
 
 /** The resources the sources watch, named fully qualified, and the kind each holds. */
 export const RESOURCES: readonly { kind: Kind; resource: string }[] = [
@@ -16,6 +16,9 @@ export const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "SessionManager", resource: "sessionmanagers.platform.educates.dev" },
   { kind: "LookupService", resource: "lookupservices.platform.educates.dev" },
 ]
+
+/** What kubectl's `get` names for the Warning Events of every namespace. */
+const WARNINGS = ["events", "--all-namespaces", "--field-selector", "type=Warning"]
 
 /** The wait before the first retry of a failed watch, doubled for each failure after it. */
 const FIRST_RETRY = 1000
@@ -175,16 +178,47 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
   }
 }
 
-/** Lists, then watches, each resource on the context in view, into the store, and keeps each watched. */
+/** Lists, then watches, the Warning Events of every namespace into the store, and keeps them watched. */
+function keepWarnings(watches: Watches, store: Store) {
+  watches.keep(WARNINGS, {
+    list: (document) => {
+      const events = parseEventList(document)
+      if (events) {
+        store.applyWarningList(events)
+      }
+    },
+    event: (document) => {
+      const change = parseEventChange(document)
+      if (change) {
+        store.applyWarningChange(change)
+      }
+    },
+    state: (state) => store.applyWatchState("Event", state),
+  })
+}
+
+/**
+ * Lists, then watches, each resource on the context in view, into the store, and keeps each
+ * watched. Once every resource's first list is in, the Warning Events are watched too: the store
+ * keeps those about what the lists hold.
+ */
 export function startSources(options: SourcesOptions): Sources {
   const { runner, context, store } = options
   const watches = createWatches(runner, context)
+  const listed = new Set<Kind>()
   for (const { kind, resource } of RESOURCES) {
     watches.keep([resource], {
       list: (document) => {
         const objects = parseList(document)
-        if (objects) {
-          store.applyList(kind, objects)
+        if (!objects) {
+          return
+        }
+        store.applyList(kind, objects)
+        if (!listed.has(kind)) {
+          listed.add(kind)
+          if (listed.size === RESOURCES.length) {
+            keepWarnings(watches, store)
+          }
         }
       },
       event: (document) => {

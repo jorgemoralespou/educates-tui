@@ -1,4 +1,12 @@
-import { type Condition, type Kind, type KubeObject, nameOf, type WatchEvent } from "../sources/kube.ts"
+import {
+  type Condition,
+  type Kind,
+  type KubeEvent,
+  type KubeEventChange,
+  type KubeObject,
+  nameOf,
+  type WatchEvent,
+} from "../sources/kube.ts"
 import type { PodScope } from "../sources/pods.ts"
 import { conditionGroup, type PhaseGroup, phaseGroup } from "./phase.ts"
 
@@ -223,23 +231,32 @@ export type WatchState =
     }
   | { state: "not-installed" }
 
-/** A kind's watch and its state. */
+/** What a watch is of: an Educates kind, or `Event` for the Warning Events. */
+export type WatchKind = Kind | "Event"
+
+/** A watch and its state. */
 export interface WatchStatus {
-  kind: Kind
+  kind: WatchKind
   state: WatchState
 }
 
 /**
- * One entry of the activity stream: a change to a watched resource, a change in a watch's state,
- * or the app's own summary line.
+ * One entry of the activity stream: a change to a watched resource, a Warning Event, a change in
+ * a watch's state, or the app's own summary line.
  */
 export interface StreamEntry {
   /** Its place in the stream, one more than the entry before it: it names the entry while older ones are dropped. */
   seq: number
-  /** When the store took it in, in milliseconds since the epoch. */
+  /**
+   * When the store took it in, in milliseconds since the epoch, or for a Warning Event when it
+   * last happened.
+   */
   time: number
-  source: "change" | "watch" | "app"
-  /** The kind it is about: an Educates kind, or `Context` for the summary line. */
+  source: "change" | "event" | "watch" | "app"
+  /**
+   * The kind it is about: an Educates kind, the kind a Warning Event is about, `Event` for the
+   * Warning Event watch, or `Context` for the summary line.
+   */
   kind: string
   /** The name of what it is about, or "" for a watch. */
   name: string
@@ -250,14 +267,33 @@ export interface StreamEntry {
   nodes: readonly string[]
 }
 
+/** A Warning Event a node's Events tab lists. */
+export interface WarningEvent {
+  /** Its namespace and name. */
+  id: string
+  /** When it last happened, in milliseconds since the epoch. */
+  time: number
+  reason: string
+  /** The kind and name of what it is about. */
+  kind: string
+  name: string
+  message: string
+  /** How many times it happened. */
+  count: number
+}
+
 /** What the cluster holds, as the watches report it, and the selectors the views draw from. */
 export interface Store {
   /** Applies a kind's list: the first seeds the store. */
   applyList(kind: Kind, objects: readonly KubeObject[]): void
   /** Applies one watch event of a kind. */
   applyEvent(kind: Kind, event: WatchEvent): void
-  /** Applies the state of a kind's watch. */
-  applyWatchState(kind: Kind, state: WatchState): void
+  /** Applies the Warning Events' list: the first holds those still in the cluster at launch. */
+  applyWarningList(events: readonly KubeEvent[]): void
+  /** Applies one event of the Warning Event watch. */
+  applyWarningChange(change: KubeEventChange): void
+  /** Applies the state of a watch. */
+  applyWatchState(kind: WatchKind, state: WatchState): void
   /** Each watch's state, in the order the watches first reported one. */
   watches(): readonly WatchStatus[]
   /**
@@ -279,18 +315,29 @@ export interface Store {
   podScopes(id: string): PodScope[]
   /** The installer resources, as the health strip and its details show them. */
   health(): Health
+  /**
+   * The Warning Events that belong to the node `id` names, newest first: those about it, and
+   * those in the namespaces it owns.
+   */
+  events(id: string): WarningEvent[]
   /** The activity stream since launch, oldest first. */
   stream(): readonly StreamEntry[]
   /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
-   * a kind's first list, which seeds the store, nor for a watch's state. A document that changes
-   * nothing calls it not at all. The store has one listener: this one replaces any before it.
+   * a kind's first list, which seeds the store, nor for a watch's state or a Warning Event. A
+   * document that changes nothing calls it not at all. The store has one listener: this one
+   * replaces any before it.
    */
   listen(listener: (changes: readonly Change[]) => void): void
 }
 
 /** The health strip's node id: no kind's, so no other node's id clashes with it. */
 export const HEALTH = "Health"
+
+/** The groups of the Educates resources. */
+const EDUCATES_GROUPS = ["training.educates.dev", "config.educates.dev", "platform.educates.dev"]
+/** session-manager's namespace, whose other Warning Events belong to the health strip. */
+const EDUCATES_NAMESPACE = "educates"
 
 const PORTAL_LABEL = "training.educates.dev/portal.name"
 const ENVIRONMENT_LABEL = "training.educates.dev/environment.name"
@@ -486,6 +533,47 @@ function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`
 }
 
+/** A session's namespace, `<environment>-<spec.session.id>`, when it has both. */
+function sessionNamespace(session: KubeObject) {
+  const environment = session.metadata?.labels?.[ENVIRONMENT_LABEL]
+  const id = session.spec?.session?.id
+  return environment !== undefined && id !== undefined ? `${environment}-${id}` : undefined
+}
+
+/** A Warning Event as its node's Events tab lists it. */
+function warningOf(event: KubeEvent): WarningEvent {
+  const when =
+    event.series?.lastObservedTime ??
+    event.lastTimestamp ??
+    event.eventTime ??
+    event.firstTimestamp ??
+    event.metadata?.creationTimestamp
+  const time = when === undefined ? Number.NaN : Date.parse(when)
+  return {
+    id: `${event.metadata?.namespace ?? ""}/${event.metadata?.name ?? ""}`,
+    time: Number.isNaN(time) ? Date.now() : time,
+    reason: event.reason ?? "",
+    kind: event.involvedObject?.kind ?? "",
+    name: event.involvedObject?.name ?? "",
+    message: event.message ?? "",
+    count: event.series?.count ?? event.count ?? 1,
+  }
+}
+
+/** What a Warning Event says in the stream: its reason, with its count once it has happened again, then its message. */
+function warningText(warning: WarningEvent) {
+  const reason = warning.count > 1 ? `${warning.reason} ×${warning.count}` : warning.reason
+  return [reason, warning.message].filter((part) => part !== "").join(": ")
+}
+
+/** A Warning Event the store keeps: it belongs to a node. */
+interface KeptWarning {
+  warning: WarningEvent
+  resourceVersion: string | undefined
+  /** Its node's id, then the ids above it, as a stream entry's. */
+  nodes: readonly string[]
+}
+
 /** The portal an environment belongs to: its owner TrainingPortal, or else its portal label. */
 function portalOf(environment: KubeObject) {
   const owner = environment.metadata?.ownerReferences?.find((reference) => reference.kind === "TrainingPortal")
@@ -495,20 +583,26 @@ function portalOf(environment: KubeObject) {
 /** A store of what the context `context` holds, which its stream's summary line names. */
 export function createStore(context = ""): Store {
   const held = new Map<Kind, Map<string, KubeObject>>()
-  const watchStates = new Map<Kind, WatchState>()
+  const watchStates = new Map<WatchKind, WatchState>()
   const entries: StreamEntry[] = []
   let nextSeq = 0
+  /** The Warning Events kept, by their namespace and name. */
+  const warnings = new Map<string, KeptWarning>()
+  /** Whether the Warning Events' first list is in, or their watch failed before it was. */
+  let warningsSettled = false
+  /** Whether the stream has its summary line. */
+  let summarized = false
   /** The kinds whose watch failed and hasn't recovered, each with its failures since it last did. */
-  const failures = new Map<Kind, number>()
+  const failures = new Map<WatchKind, number>()
   let listener: (changes: readonly Change[]) => void = () => {}
 
-  function record(entry: Omit<StreamEntry, "seq" | "time">) {
+  function record(entry: Omit<StreamEntry, "seq" | "time">, time = Date.now()) {
     if (entries.length >= STREAM_LIMIT) {
       entries.shift()
     }
     entries.push({
       seq: nextSeq++,
-      time: Date.now(),
+      time,
       source: entry.source,
       kind: entry.kind,
       name: entry.name,
@@ -519,7 +613,7 @@ export function createStore(context = ""): Store {
   }
 
   /** Writes a watch's failure or a failed retry to the stream, or its recovery, as its state says. */
-  function reportWatch(kind: Kind, state: WatchState) {
+  function reportWatch(kind: WatchKind, state: WatchState) {
     const entry = (text: string, group: PhaseGroup) =>
       record({ source: "watch", kind, name: "", text, group, nodes: [HEALTH] })
     if (state.state === "retrying") {
@@ -535,9 +629,20 @@ export function createStore(context = ""): Store {
   }
 
   /** Writes that a kind's failed watch is back. */
-  function recovered(kind: Kind) {
+  function recovered(kind: WatchKind) {
     failures.delete(kind)
     record({ source: "watch", kind, name: "", text: "watch recovered", group: "ready", nodes: [HEALTH] })
+  }
+
+  /**
+   * Writes the summary line once every kind's first list is in, and the Warning Events' first list,
+   * which it follows, unless their watch failed before it.
+   */
+  function summarizeOnce() {
+    if (!summarized && warningsSettled && KINDS.every((kind) => held.has(kind))) {
+      summarized = true
+      summarize()
+    }
   }
 
   /** The summary line of what the first lists held. */
@@ -654,6 +759,76 @@ export function createStore(context = ""): Store {
 
   function objectsOf(kind: Kind): KubeObject[] {
     return [...(held.get(kind)?.values() ?? [])]
+  }
+
+  /**
+   * The nodes a Warning Event belongs to, its own first, or null when it belongs to none: the node
+   * of the Educates resource it is about; or the session, environment or portal whose namespace
+   * it is in, a session's workshop Deployment and pod in its environment's namespace being the
+   * session's; or the health strip for the rest of `educates`.
+   */
+  function warningNodes(event: KubeEvent): readonly string[] | null {
+    const about = event.involvedObject
+    const group = about?.apiVersion?.split("/")[0] ?? ""
+    const kind = EDUCATES_GROUPS.includes(group) ? KINDS.find((candidate) => candidate === about?.kind) : undefined
+    if (kind !== undefined) {
+      const object = heldOf(kind).get(about?.name ?? "")
+      return object ? nodesOf(kind, object) : null
+    }
+    const namespace = event.metadata?.namespace ?? about?.namespace
+    const sessions = objectsOf("WorkshopSession")
+    const session = sessions.find((candidate) => sessionNamespace(candidate) === namespace)
+    if (session) {
+      return nodesOf("WorkshopSession", session)
+    }
+    const environment = namespace === undefined ? undefined : heldOf("WorkshopEnvironment").get(namespace)
+    if (environment) {
+      const name = about?.name ?? ""
+      const workshop =
+        about?.kind === "Deployment" || about?.kind === "Pod"
+          ? sessionsOf(nameOf(environment), sessions)
+              .filter((candidate) => name === nameOf(candidate) || name.startsWith(`${nameOf(candidate)}-`))
+              // The longest name wins, should one session's name start another's.
+              .sort((a, b) => nameOf(b).length - nameOf(a).length)[0]
+          : undefined
+      return workshop ? nodesOf("WorkshopSession", workshop) : nodesOf("WorkshopEnvironment", environment)
+    }
+    const portal = objectsOf("TrainingPortal").find((candidate) => candidate.status?.educates?.namespace === namespace)
+    if (portal) {
+      return nodesOf("TrainingPortal", portal)
+    }
+    return namespace === EDUCATES_NAMESPACE ? [HEALTH] : null
+  }
+
+  /**
+   * Keeps a Warning Event that belongs to a node, or lets go of one that belongs to none. Says
+   * whether that changed what the store keeps, and gives the Event to report when it is new or
+   * its count rose.
+   */
+  function keepWarning(event: KubeEvent): { changed: boolean; report: KeptWarning | undefined } {
+    const warning = warningOf(event)
+    const before = warnings.get(warning.id)
+    const resourceVersion = event.metadata?.resourceVersion
+    if (before && resourceVersion !== undefined && before.resourceVersion === resourceVersion) {
+      return { changed: false, report: undefined }
+    }
+    const nodes = warningNodes(event)
+    if (!nodes) {
+      return { changed: warnings.delete(warning.id), report: undefined }
+    }
+    const kept: KeptWarning = { warning, resourceVersion, nodes }
+    warnings.set(warning.id, kept)
+    return { changed: true, report: !before || warning.count > before.warning.count ? kept : undefined }
+  }
+
+  /** Writes a Warning Event to the stream, at the time it last happened. */
+  function reportWarning(kept: KeptWarning) {
+    const { warning, nodes } = kept
+    // Drawn in the theme's warning colour, as the progressing phases are.
+    record(
+      { source: "event", kind: warning.kind, name: warning.name, text: warningText(warning), group: "progressing", nodes },
+      warning.time,
+    )
   }
 
   function sessionNode(session: KubeObject): SessionNode {
@@ -914,9 +1089,7 @@ export function createStore(context = ""): Store {
       }
       if (seeding) {
         // The first list is the baseline: what it holds was there before the app.
-        if (KINDS.every((each) => held.has(each))) {
-          summarize()
-        }
+        summarizeOnce()
         listener([])
         return
       }
@@ -934,8 +1107,59 @@ export function createStore(context = ""): Store {
         listener([applied.change])
       }
     },
+    applyWarningList: (events) => {
+      if (failures.has("Event")) {
+        recovered("Event")
+      }
+      const listed = new Set(events.map((event) => warningOf(event).id))
+      let changed = false
+      for (const id of [...warnings.keys()]) {
+        if (!listed.has(id)) {
+          warnings.delete(id)
+          changed = true
+        }
+      }
+      const reports: KeptWarning[] = []
+      for (const event of events) {
+        const kept = keepWarning(event)
+        changed = changed || kept.changed
+        if (kept.report) {
+          reports.push(kept.report)
+        }
+      }
+      // The Events still in the cluster at launch, or come while the watch was down, as they happened.
+      for (const kept of reports.sort((a, b) => a.warning.time - b.warning.time)) {
+        reportWarning(kept)
+      }
+      const first = !warningsSettled
+      warningsSettled = true
+      summarizeOnce()
+      if (first || changed) {
+        listener([])
+      }
+    },
+    applyWarningChange: (change) => {
+      if (change.type === "DELETED") {
+        if (warnings.delete(warningOf(change.object).id)) {
+          listener([])
+        }
+        return
+      }
+      const kept = keepWarning(change.object)
+      if (kept.report) {
+        reportWarning(kept.report)
+      }
+      if (kept.changed) {
+        listener([])
+      }
+    },
     applyWatchState: (kind, state) => {
       watchStates.set(kind, state)
+      if (kind === "Event" && (state.state === "retrying" || state.state === "not-installed")) {
+        // The summary line doesn't wait for Events that can't be listed.
+        warningsSettled = true
+        summarizeOnce()
+      }
       reportWatch(kind, state)
       listener([])
     },
@@ -951,6 +1175,11 @@ export function createStore(context = ""): Store {
     object: (id) => lookUp(id)?.object ?? null,
     podScopes,
     health,
+    events: (id) =>
+      [...warnings.values()]
+        .filter((kept) => kept.nodes[0] === id)
+        .map((kept) => kept.warning)
+        .sort((a, b) => b.time - a.time),
     stream: () => [...entries],
     listen: (next) => {
       listener = next
