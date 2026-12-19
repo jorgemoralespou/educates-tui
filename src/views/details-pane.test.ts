@@ -318,4 +318,35 @@ describe("the details pane", () => {
       )
     }
   })
+
+  test("wraps a long value beside its label", async () => {
+    const { app, scenario } = await open("healthy-install", { columns: 100, rows: 30 })
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshopenvironments")?.value
+    assert.ok(recorded)
+    const message = "Workshop lab-a01-llm-consumption is not available, so no session of it can start yet."
+    scenario.print("watch.workshopenvironments", {
+      type: "MODIFIED",
+      object: {
+        ...recorded.object,
+        metadata: { ...recorded.object.metadata, resourceVersion: "1" },
+        status: { educates: { ...recorded.object.status?.educates, phase: "Failed", message } },
+      },
+    })
+    app.press("j")
+    app.press("j")
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
+    // The pane is 60 columns: 55 inside its border, its padding and the scroll bar's column, and
+    // 44 beside the labels' 11.
+    assert.deepEqual(pane(app).slice(2, 7), [
+      "Phase Failed",
+      "Message Workshop lab-a01-llm-consumption is not",
+      "available, so no session of it can start",
+      "yet.",
+      "Workshop lab-a01-llm-consumption",
+    ])
+    const at = app.find("available, so")
+    const label = app.find("Message")
+    assert.ok(at && label)
+    assert.equal(at.x, label.x + "Namespace  ".length, "a wrapped line starts under the value")
+  })
 })
