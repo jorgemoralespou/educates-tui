@@ -10,6 +10,7 @@ import {
   text,
   truncate,
 } from "tui"
+import { splitNodeId } from "../store/node-id.ts"
 import type { Store, StreamEntry } from "../store/store.ts"
 import { clock } from "./clock.ts"
 import { phaseStyle } from "./phase-style.ts"
@@ -39,8 +40,8 @@ export interface StreamPane {
 
 /** What the title calls a node: a resource by its kind and name, as the details pane does. */
 function labelOf(id: string) {
-  const [kind, name] = id.split("/")
-  return name === undefined ? rootLabel(id) : `${kind} ${name}`
+  const parts = splitNodeId(id)
+  return parts ? `${parts.kind} ${parts.name}` : rootLabel(id)
 }
 
 /** An entry's time, then what it is about and its text, as its row shows them. */

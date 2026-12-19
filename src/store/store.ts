@@ -10,6 +10,7 @@ import {
 import type { PodScope } from "../sources/pods.ts"
 import { NONE, plural } from "../words.ts"
 import { withoutInlineSecrets } from "./inline-secrets.ts"
+import { nodeIdOf, splitNodeId } from "./node-id.ts"
 import { conditionGroup, type PhaseGroup, phaseGroup } from "./phase.ts"
 
 /** A session in the tree. */
@@ -376,11 +377,6 @@ function kindOf(text: string): EducatesKind | undefined {
   }
 }
 
-/** A node's id: its kind and name. */
-function idOf(kind: EducatesKind, name: string) {
-  return `${kind}/${name}`
-}
-
 function byName<T extends { name: string }>(a: T, b: T) {
   return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 }
@@ -742,7 +738,7 @@ export function createStore(launched = ""): Store {
     if (portal === undefined || withoutPortal(portal)) {
       return [WITHOUT_PORTAL]
     }
-    return [idOf("TrainingPortal", portal), PORTALS_ROOT]
+    return [nodeIdOf("TrainingPortal", portal), PORTALS_ROOT]
   }
 
   /**
@@ -758,11 +754,11 @@ export function createStore(launched = ""): Store {
     const labels = object.metadata?.labels
     switch (kind) {
       case "TrainingPortal":
-        return [idOf(kind, name), PORTALS_ROOT]
+        return [nodeIdOf(kind, name), PORTALS_ROOT]
       case "Workshop":
-        return [idOf(kind, name), WORKSHOPS_ROOT]
+        return [nodeIdOf(kind, name), WORKSHOPS_ROOT]
       case "WorkshopEnvironment":
-        return [idOf(kind, name), ...aboveEnvironment(portalOf(object))]
+        return [nodeIdOf(kind, name), ...aboveEnvironment(portalOf(object))]
       case "WorkshopSession":
       case "WorkshopAllocation": {
         const session = kind === "WorkshopAllocation" ? (labels?.[SESSION_LABEL] ?? name) : name
@@ -770,13 +766,13 @@ export function createStore(launched = ""): Store {
         const owner = environment === undefined ? undefined : objectNamed("WorkshopEnvironment", environment)
         const portal = owner ? portalOf(owner) : labels?.[PORTAL_LABEL]
         return [
-          idOf("WorkshopSession", session),
-          ...(environment === undefined ? [] : [idOf("WorkshopEnvironment", environment)]),
+          nodeIdOf("WorkshopSession", session),
+          ...(environment === undefined ? [] : [nodeIdOf("WorkshopEnvironment", environment)]),
           ...(environment === undefined && portal === undefined ? [] : aboveEnvironment(portal)),
         ]
       }
       default:
-        return [idOf(kind, name)]
+        return [nodeIdOf(kind, name)]
     }
   }
 
@@ -904,7 +900,7 @@ export function createStore(launched = ""): Store {
   function sessionNode(session: KubeObject): SessionNode {
     const name = nameOf(session)
     const phase = phaseOf(session)
-    return { id: idOf("WorkshopSession", name), name, phase, group: phaseGroup(phase) }
+    return { id: nodeIdOf("WorkshopSession", name), name, phase, group: phaseGroup(phase) }
   }
 
   /** The sessions of the environment `name`, from those given. */
@@ -926,7 +922,7 @@ export function createStore(launched = ""): Store {
     const counted = (accepts: (phase: string | undefined) => boolean) =>
       nodes.filter((session) => accepts(session.phase)).length
     return {
-      id: idOf("WorkshopEnvironment", name),
+      id: nodeIdOf("WorkshopEnvironment", name),
       name,
       phase,
       group: phaseGroup(phase),
@@ -946,7 +942,7 @@ export function createStore(launched = ""): Store {
       const name = nameOf(portal)
       const phase = phaseOf(portal)
       return {
-        id: idOf("TrainingPortal", name),
+        id: nodeIdOf("TrainingPortal", name),
         name,
         phase,
         group: phaseGroup(phase),
@@ -957,7 +953,7 @@ export function createStore(launched = ""): Store {
     })
     const workshops = objectsOf("Workshop").map(
       (workshop): WorkshopNode => ({
-        id: idOf("Workshop", nameOf(workshop)),
+        id: nodeIdOf("Workshop", nameOf(workshop)),
         name: nameOf(workshop),
         title: workshop.spec?.title,
       }),
@@ -1067,9 +1063,9 @@ export function createStore(launched = ""): Store {
 
   /** The kind and object the node `id` names, or null when the store holds none. */
   function lookUp(id: string) {
-    const slash = id.indexOf("/")
-    const kind = kindOf(id.slice(0, Math.max(0, slash)))
-    const object = kind === undefined ? undefined : objectNamed(kind, id.slice(slash + 1))
+    const parts = splitNodeId(id)
+    const kind = parts ? kindOf(parts.kind) : undefined
+    const object = parts && kind !== undefined ? objectNamed(kind, parts.name) : undefined
     return kind !== undefined && object ? { kind, object } : null
   }
 

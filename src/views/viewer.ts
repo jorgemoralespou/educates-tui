@@ -20,6 +20,7 @@ import { createLocalActions } from "../actions/local-actions.ts"
 import { listContexts } from "../launch.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Sources } from "../sources/sources.ts"
+import { splitNodeId } from "../store/node-id.ts"
 import type { Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
@@ -296,12 +297,12 @@ export function createViewer(options: ViewerOptions): AppOptions {
       }
       return
     }
-    // A resource's id is its kind and name; a root's and the strip's have no name.
-    const [, name] = selectedNode().split("/")
-    if (name === undefined) {
-      say(NOTHING_TO_COPY)
+    // A root and the strip have no name to copy.
+    const parts = splitNodeId(selectedNode())
+    if (parts) {
+      report(actions.copy(parts.name, parts.name))
     } else {
-      report(actions.copy(name, name))
+      say(NOTHING_TO_COPY)
     }
   }
 
