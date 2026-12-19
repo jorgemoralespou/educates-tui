@@ -8,9 +8,28 @@ import type { KubeObject } from "../sources/kube.ts"
  * double quotes, and no line folded.
  */
 export function yamlOf(object: KubeObject): string {
-  const { managedFields: _managedFields, ...metadata } = (object.metadata ?? {}) as { managedFields?: unknown }
-  const shown = object.metadata ? { ...object, metadata } : object
+  // Copied field by field: natively, a spread of a typed object can order its fields otherwise than
+  // Node does (scriptc's SC6014), and the YAML keeps the object's own order.
+  const shown: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(object)) {
+    shown[key] = key === "metadata" && isObject(value) ? fieldsBut(value, "managedFields") : value
+  }
   return dump(shown, { lineWidth: -1, noRefs: true, seqNoIndent: true, quoteStyle: "double" })
+}
+
+function isObject(value: unknown): value is object {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+/** An object's fields in their order, but the one named `left`. */
+function fieldsBut(object: object, left: string) {
+  const kept: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(object)) {
+    if (key !== left) {
+      kept[key] = value
+    }
+  }
+  return kept
 }
 
 /**
