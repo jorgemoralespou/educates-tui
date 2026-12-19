@@ -8,13 +8,19 @@ function retryMark(store: Store) {
   return retrying === 0 ? "" : `! ${retrying} ${retrying === 1 ? "watch" : "watches"} retrying`
 }
 
-/** Draws the strip: the context in view, then, at its right end, the mark of any watch retrying. */
+/**
+ * Draws the strip: the context in view, whether it has no Educates 4 install, and at its right end
+ * the mark of any watch retrying.
+ */
 export function drawStrip(frame: Frame, rect: Rect, context: string, store: Store) {
   const mark = retryMark(store)
   const markAt = rect.x + rect.columns - 1 - widthOf(mark)
   // The line's own text stops a column short of the mark.
   const line = { ...rect, x: rect.x + 1, columns: Math.max(0, markAt - rect.x - 2) }
-  text(frame, line.x, rect.y, `context ${context}`, undefined, line)
+  const at = text(frame, line.x, rect.y, `context ${context}`, undefined, line)
+  if (store.install() === "not-installed") {
+    text(frame, at, rect.y, " · no Educates 4 install", frame.theme.warning, line)
+  }
   if (mark !== "") {
     text(frame, markAt, rect.y, mark, phaseStyle(frame.theme, "failed"), rect)
   }
