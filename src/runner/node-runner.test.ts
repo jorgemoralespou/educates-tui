@@ -34,6 +34,13 @@ describe("the Node process runner", () => {
     assert.equal(stdout, "COPIED VALUE")
   })
 
+  test("reports the exit of a process that ends without reading its stdin", async () => {
+    const runner = createNodeRunner()
+    // More than a pipe holds, so the write is still going when the process ends.
+    const handle = runner.start(node, ["-e", "process.exit(3)"], { stdin: "x".repeat(1 << 22) })
+    assert.equal((await handle.exited).code, 3)
+  })
+
   test("tracks the processes it started until they end, and stops one on request", async () => {
     const runner = createNodeRunner()
     const forever = runner.start(node, ["-e", "setInterval(() => {}, 1000)"])

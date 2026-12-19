@@ -10,6 +10,8 @@ export function createNodeRunner(): ProcessRunner {
       stdio: [options.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     })
     if (options.stdin !== undefined) {
+      // A process that ends before reading all its stdin fails the write: its exit says how it ended.
+      child.stdin?.on("error", () => {})
       child.stdin?.end(options.stdin)
     }
     let stderr = ""
