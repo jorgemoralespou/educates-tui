@@ -3,7 +3,10 @@ import type { PhaseGroup } from "../store/phase.ts"
 import type { EnvironmentNode, Store, Tree as StoreTree } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
 
-/** The Portals root's id. Every node but the roots and the group has its kind and name for its id, so none clash. */
+/**
+ * The Portals root's id. Every node but the roots and the group has its kind and name for its id,
+ * so none clash.
+ */
 const ROOT = "Portals"
 /** The Workshops root's id. */
 const WORKSHOPS = "Workshops"
