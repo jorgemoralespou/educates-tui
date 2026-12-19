@@ -62,6 +62,8 @@ const PODS = "pods"
 const YAML = "yaml"
 /** The scope of the keys that work while the stream pane has the focus. */
 const STREAM = "stream"
+/** The scope of the keys that work while the stream's filter input has the focus. */
+const FILTER = "filter"
 
 /** How the stream pane is shown: below the explorer, hidden, or in the explorer's place. */
 type StreamMode = "shown" | "hidden" | "maximized"
@@ -129,6 +131,7 @@ const keymap = createKeymap([
   { keys: "y", action: "copy", description: "copy" },
   { keys: "a", action: "hide-stream", description: "hide stream" },
   { keys: "m", action: "maximize-stream", description: "maximize stream" },
+  { keys: "/", action: "filter-stream", description: "filter stream" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
@@ -149,6 +152,9 @@ const keymap = createKeymap([
   // The stream's viewport takes the arrows itself; the letters reach the app, which scrolls it.
   { keys: ["up", "k"], action: "stream-up", description: "scroll up", scope: STREAM },
   { keys: ["down", "j"], action: "stream-down", description: "scroll down", scope: STREAM },
+  // The filter's input takes Enter, and its layer Escape: these are here for the help.
+  { keys: "enter", action: "keep-filter", description: "keep filter", scope: FILTER },
+  { keys: "escape", action: "clear-filter", description: "clear filter", scope: FILTER },
   // The picker sees each key before its list does, and moves the list's highlight with these.
   { keys: ["up", "k"], action: "previous-context", description: "previous context", scope: PICKER },
   { keys: ["down", "j"], action: "next-context", description: "next context", scope: PICKER },
@@ -386,6 +392,12 @@ export function createViewer(options: ViewerOptions): AppOptions {
       streamMode = streamMode === "hidden" ? "shown" : "hidden"
     } else if (action === "maximize-stream") {
       streamMode = streamMode === "maximized" ? "shown" : "maximized"
+    } else if (action === "filter-stream") {
+      // The filter is typed in the stream pane, which a hidden stream shows again for it.
+      if (streamMode === "hidden") {
+        streamMode = "shown"
+      }
+      stream.openFilter()
     } else if (action === "contexts") {
       openPicker()
     } else if (action === "help") {
@@ -415,11 +427,14 @@ export function createViewer(options: ViewerOptions): AppOptions {
         return tab === "yaml" ? YAML : tab === "events" ? EVENTS : DETAILS
       }
     }
+    if (streamMode !== "hidden" && stream.typing()) {
+      return FILTER
+    }
     return streamMode !== "hidden" && stream.focused() ? STREAM : undefined
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, STREAM]))
+    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, STREAM, FILTER]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -538,8 +553,13 @@ export function createViewer(options: ViewerOptions): AppOptions {
     const helpRect = { ...help, x: help.x + 1, columns: help.columns - 2 }
     if (message !== "") {
       text(frame, helpRect.x, helpRect.y, truncate(message, helpRect.columns), undefined, helpRect)
+    } else if (picker.open) {
+      drawHelp(frame, helpRect, helpLine(keymap.help([PICKER, DIALOG])))
     } else {
-      drawHelp(frame, helpRect, helpLine(keymap.help(picker.open ? [PICKER, DIALOG] : focusedScope())))
+      const scope = focusedScope()
+      // While the filter is typed in, the keys that work everywhere are its text.
+      const entries = keymap.help(scope).filter((entry) => scope !== FILTER || entry.scope === FILTER)
+      drawHelp(frame, helpRect, helpLine(entries))
     }
     drawFullHelp(frame)
     drawPicker(frame)

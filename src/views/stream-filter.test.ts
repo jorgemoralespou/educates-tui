@@ -1,0 +1,287 @@
+import assert from "node:assert/strict"
+import { afterEach, describe, mock, test } from "node:test"
+import { createTestApp } from "tui"
+import { createFakeRunner } from "../runner/fake-runner.ts"
+import { flush, playScenario } from "../runner/scenario.ts"
+import { startSources } from "../sources/sources.ts"
+import { createStore } from "../store/store.ts"
+import { createViewer } from "./viewer.ts"
+
+type TestApp = ReturnType<typeof createTestApp>
+
+/** 16:56:25 on the day the session was recorded, in the local time zone the stream shows. */
+const RECORDED = new Date(2026, 11, 19, 16, 56, 25).getTime()
+
+/** The recorded session's entries, at the time the mocked clock gives them. */
+const SESSION = [
+  "16:56:25  WorkshopSession solo-io-w05-7ctf  created",
+  "16:56:25  WorkshopSession solo-io-w05-7ctf  phase – → Allocating",
+  "16:56:25  WorkshopSession solo-io-w05-7ctf  phase Allocating → Allocated",
+  "16:56:25  WorkshopAllocation solo-io-w05-7ctf  created",
+  "16:56:25  WorkshopAllocation solo-io-w05-7ctf  phase – → Pending",
+  "16:56:25  WorkshopAllocation solo-io-w05-7ctf  phase Pending → Allocated",
+  "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted",
+  "16:56:25  WorkshopAllocation solo-io-w05-7ctf  deleted",
+]
+
+const SUMMARY = "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions · 11 workshops"
+
+/**
+ * Runs the whole app on `session-lifecycle` and a mocked clock, with the recording released, on a
+ * screen tall enough for the stream to show every entry.
+ */
+async function open(size = { columns: 160, rows: 50 }, release = true) {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: RECORDED })
+  const runner = createFakeRunner()
+  const scenario = playScenario(runner, "session-lifecycle")
+  const store = createStore(scenario.context)
+  let quits = 0
+  let app: TestApp | undefined
+  /** Whether a store change draws a frame at once, as a key pressed after it needs. */
+  let settling = true
+  const viewer = createViewer({
+    runner,
+    context: scenario.context,
+    store,
+    platform: "darwin",
+    quit: () => quits++,
+    redraw: () => {
+      app?.frame.redraw()
+      if (settling) {
+        app?.settle()
+      }
+    },
+  })
+  app = createTestApp({ ...viewer, ...size })
+  startSources({ runner, context: scenario.context, store })
+  await flush()
+  if (release) {
+    scenario.release()
+  }
+  /** Runs `changes` with a frame drawn only when the screen is next read: for thousands of entries. */
+  const quietly = (changes: () => void) => {
+    settling = false
+    changes()
+    settling = true
+  }
+  return { app, runner, scenario, store, quits: () => quits, quietly }
+}
+
+/** The help line, the screen's last row. */
+function helpLine(app: TestApp) {
+  return app.screen().at(-1)?.trim() ?? ""
+}
+
+/** The stream pane's title, from its top border. */
+function title(app: TestApp) {
+  const top = app.find("Activity")
+  assert.ok(top, "the stream pane is drawn")
+  return (app.screen()[top.y] ?? "").slice(top.x).replace(/\s*─*╮?$/, "")
+}
+
+/** The stream pane's rows, inside its border and without its scroll bar, empty ones left out. */
+function stream(app: TestApp) {
+  const screen = app.screen()
+  const top = app.find("Activity")?.y
+  assert.ok(top !== undefined, "the stream pane is drawn")
+  const bottom = screen.findIndex((line, row) => row > top && line.startsWith("╰"))
+  return screen
+    .slice(top + 1, bottom)
+    .map((line) =>
+      line
+        .slice(1)
+        .replace(/│$/, "")
+        .replace(/┃?\s*$/, "")
+        .trim(),
+    )
+    .filter((line) => line !== "")
+}
+
+describe("the stream's filter", () => {
+  afterEach(() => mock.timers.reset())
+
+  test("/ opens a filter input in the stream pane, and typing narrows the stream to the entries that match", async () => {
+    const { app } = await open()
+    app.press("/")
+    assert.equal(app.focused(), "stream-filter/field")
+    app.type("allocation")
+    assert.deepEqual(stream(app), [...SESSION.filter((line) => line.includes("WorkshopAllocation")), "/ allocation"])
+  })
+
+  test("highlights what matches in each entry it keeps, in the time too, in the theme's match colours", async () => {
+    const { app } = await open()
+    app.press("/")
+    app.type("allocat")
+    const row = app.find("WorkshopAllocation solo-io-w05-7ctf  phase Pending → Allocated")
+    assert.ok(row)
+    /** Whether the cell `offset` columns into the row is drawn as a match: black on yellow. */
+    const highlighted = (offset: number) => {
+      const cell = app.cell(row.x + offset, row.y)
+      return cell.fg === 0 && cell.bg === 3
+    }
+    const shown = "WorkshopAllocation solo-io-w05-7ctf  phase Pending → Allocated"
+    const marks = [...shown].map((_, offset) => (highlighted(offset) ? "^" : " ")).join("")
+    assert.equal(marks.trimEnd(), "        ^^^^^^^                                      ^^^^^^^")
+    // A session's phase change matches too, where it says Allocating, and its kind doesn't.
+    const session = app.find("WorkshopSession solo-io-w05-7ctf  phase Allocating → Allocated")
+    assert.ok(session)
+    assert.equal(app.cell(session.x + 43, session.y).bg, 3)
+    assert.notEqual(app.cell(session.x, session.y).bg, 3)
+
+    app.press("escape")
+    app.press("/")
+    app.type("16:56")
+    const time = app.find("16:56:25  WorkshopSession solo-io-w05-7ctf  created")
+    assert.ok(time)
+    assert.deepEqual(
+      [0, 4, 5].map((offset) => app.cell(time.x + offset, time.y).bg),
+      [3, 3, "default"],
+      "the time's match is highlighted",
+    )
+  })
+  test("Enter keeps the filter and gives the focus back where it was, and the title shows the filter's text", async () => {
+    const { app } = await open()
+    const allocations = SESSION.filter((line) => line.includes("WorkshopAllocation"))
+    assert.equal(app.focused(), "tree/content")
+    assert.equal(title(app), "Activity")
+    app.press("/")
+    app.type("allocation")
+    assert.equal(title(app), 'Activity · filter "allocation"')
+    app.press("enter")
+    assert.equal(app.focused(), "tree/content")
+    assert.deepEqual(stream(app), allocations, "the input is closed")
+    assert.equal(title(app), 'Activity · filter "allocation"')
+
+    // From the stream, the focus goes back to it; / opens the kept text for editing.
+    app.press("tab")
+    app.press("tab")
+    assert.equal(app.focused(), "stream/viewport")
+    app.press("/")
+    assert.deepEqual(stream(app), [...allocations, "/ allocation"])
+    app.press("backspace")
+    app.press("backspace")
+    app.press("enter")
+    assert.equal(app.focused(), "stream/viewport")
+    assert.equal(title(app), 'Activity · filter "allocati"')
+  })
+  test("Esc clears the filter and gives the focus back, and clears a kept filter from its input too", async () => {
+    const { app } = await open()
+    app.press("/")
+    app.type("allocation")
+    app.press("escape")
+    assert.equal(app.focused(), "tree/content")
+    assert.equal(title(app), "Activity")
+    assert.deepEqual(stream(app), [SUMMARY, ...SESSION])
+
+    app.press("/")
+    app.type("deleted")
+    app.press("enter")
+    assert.equal(stream(app).length, 2)
+    app.press("/")
+    app.press("escape")
+    assert.equal(title(app), "Activity")
+    assert.deepEqual(stream(app), [SUMMARY, ...SESSION])
+  })
+  test("stays open with its text when Tab moves the focus on, and / gives it the focus back", async () => {
+    const { app } = await open()
+    app.press("/")
+    app.type("deleted")
+    app.press("tab")
+    assert.notEqual(app.focused(), "stream-filter/field")
+    assert.deepEqual(stream(app), [SESSION[6], SESSION[7], "/ deleted"])
+    app.press("/")
+    assert.equal(app.focused(), "stream-filter/field")
+    assert.equal(title(app), 'Activity · filter "deleted"')
+    app.press("enter")
+    assert.equal(app.focused(), "tree/content")
+    assert.deepEqual(stream(app), [SESSION[6], SESSION[7]])
+  })
+
+  test("takes every key typed into it as text, none of them reaching the app's keys", async () => {
+    const { app, runner, quits } = await open()
+    const started = runner.started.length
+    app.press("/")
+    const typed = "qcamfyo?1234/hjkl"
+    for (const key of typed) {
+      app.press(key)
+    }
+    app.press("space")
+    assert.equal(title(app), `Activity · filter "${typed} "`)
+    assert.equal(app.focused(), "stream-filter/field")
+    assert.equal(quits(), 0, "q doesn't quit")
+    assert.equal(app.find("Contexts"), null, "c opens no picker")
+    assert.equal(app.find("Keys"), null, "? opens no help")
+    assert.equal(app.find("Explorer")?.y, 1, "a and m leave the stream pane where it is")
+    assert.deepEqual(runner.started.slice(started), [], "o and y run nothing")
+    assert.deepEqual(stream(app), ["No entries match.", `/ ${typed}`])
+  })
+  test("keeps showing only the entries that match as the oldest are dropped", async () => {
+    const { app, scenario, store, quietly } = await open()
+    const session = scenario.documents.find((document) => document.watch === "watch.workshopsessions")?.value
+    assert.ok(session)
+    /** Prints sessions `from` to `to`, every hundredth named so that the filter keeps it. */
+    const create = (from: number, to: number) => {
+      for (let at = from; at < to; at++) {
+        const name = `solo-io-w05-${at % 100 === 0 ? "keep" : "drop"}${String(at).padStart(5, "0")}`
+        scenario.print("watch.workshopsessions", {
+          type: "ADDED",
+          object: { ...session.object, metadata: { ...session.object.metadata, name } },
+        })
+      }
+    }
+    app.press("/")
+    app.type("keep")
+    app.press("enter")
+    quietly(() => create(0, 9900))
+    assert.equal(stream(app).at(-1), "16:56:25  WorkshopSession solo-io-w05-keep09800  created")
+    // The summary line, the eight recorded entries and 10,100 sessions: the oldest 109 are dropped.
+    quietly(() => create(9900, 10_100))
+    assert.equal(store.stream()[0]?.seq, 109)
+    const shown = stream(app)
+    assert.deepEqual(shown.slice(-3), [
+      "16:56:25  WorkshopSession solo-io-w05-keep09800  created",
+      "16:56:25  WorkshopSession solo-io-w05-keep09900  created",
+      "16:56:25  WorkshopSession solo-io-w05-keep10000  created",
+    ])
+    assert.ok(
+      shown.every((line) => line.includes("keep")),
+      "every row matches",
+    )
+  })
+
+  test("the help line names only the filter's keys while the input has the focus", async () => {
+    const { app } = await open()
+    app.press("/")
+    assert.equal(helpLine(app), "enter keep filter · escape clear filter")
+    app.press("enter")
+    assert.match(helpLine(app), /^k move up · /)
+  })
+})
+
+describe("the stream's filter key", () => {
+  afterEach(() => mock.timers.reset())
+
+  test("/ shows a hidden stream to type the filter in", async () => {
+    const { app } = await open()
+    app.press("a")
+    assert.equal(app.find("Activity"), null)
+    app.press("/")
+    assert.equal(app.focused(), "stream-filter/field")
+    app.type("deleted")
+    assert.deepEqual(stream(app), [SESSION[6], SESSION[7], "/ deleted"])
+  })
+
+  test("is listed in the help line and, with the filter's own keys, in the full help", async () => {
+    const { app } = await open({ columns: 300, rows: 50 })
+    assert.match(helpLine(app), / · a hide stream · m maximize stream · \/ filter stream$/)
+    app.press("?")
+    const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
+    for (const row of ["/ filter stream", "enter keep filter", "escape clear filter"]) {
+      assert.ok(
+        lines.some((line) => line.includes(row)),
+        `the full help lists "${row}"`,
+      )
+    }
+  })
+})
+

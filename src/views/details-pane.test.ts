@@ -227,7 +227,7 @@ describe("the details pane", () => {
   })
 
   test("Tab moves the focus between the tree and the details pane, and the help line names its keys", async () => {
-    const { app } = await open("healthy-install", { columns: 250, rows: 30 })
+    const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     const treeKeys = "k move up · j move down · l expand · h collapse"
     const detailsKeys = "k previous field · j next field · home first field · end last field"
@@ -237,7 +237,7 @@ describe("the details pane", () => {
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab · c switch context · o open URL · y copy · a hide stream · m maximize stream"), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream"), help())
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 
