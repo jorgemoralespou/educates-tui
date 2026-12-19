@@ -295,3 +295,196 @@ describe("the store's tree", () => {
     )
   })
 })
+
+describe("the store's details", () => {
+  test("give a portal's phase, message, URL, namespace, workshops, environments and sessions", async () => {
+    const { store } = await watching("healthy-install")
+    assert.deepEqual(store.details("TrainingPortal/solo-io"), {
+      kind: "TrainingPortal",
+      name: "solo-io",
+      phase: "Running",
+      group: "ready",
+      message: undefined,
+      url: "https://solo-io-ui.default.educates.test",
+      namespace: "solo-io-ui",
+      workshops: [
+        "lab-a01-llm-consumption",
+        "lab-a04-llm-guardrails",
+        "lab-b01-federate-mcp",
+        "lab-b03-mcp-oauth",
+        "lab-a01-kagent-getting-started",
+        "lab-a02-operations-agent",
+        "lab-a03-agent-skills",
+        "lab-b01-kmcp-servers",
+        "lab-b02-agent-mcp-tools",
+        "lab-c01-agents-over-a2a",
+        "lab-c02-delegate-from-a-coding-agent",
+      ],
+      environments: 11,
+      sessions: [],
+    })
+  })
+
+  test("give an environment's phase, message, workshop, portal, namespace, capacity, reserved and sessions", async () => {
+    const { scenario, store } = await watching("throwaway-environments")
+    assert.deepEqual(store.details("WorkshopEnvironment/solo-io-w05"), {
+      kind: "WorkshopEnvironment",
+      name: "solo-io-w05",
+      phase: "Running",
+      group: "ready",
+      message: undefined,
+      workshop: "lab-a01-kagent-getting-started",
+      portal: "solo-io",
+      namespace: "solo-io-w05",
+      capacity: 2,
+      reserved: 0,
+      sessions: [],
+    })
+
+    scenario.release()
+    assert.deepEqual(store.details("WorkshopEnvironment/educates-tui-fixture-failing"), {
+      kind: "WorkshopEnvironment",
+      name: "educates-tui-fixture-failing",
+      phase: "Pending",
+      group: "progressing",
+      message: "Workshop educates-tui-missing-workshop is not available.",
+      workshop: "educates-tui-missing-workshop",
+      portal: undefined,
+      namespace: "educates-tui-fixture-failing",
+      capacity: undefined,
+      reserved: undefined,
+      sessions: [],
+    })
+  })
+
+  test("give a session's phase, message, URL, environment, portal, workshop, namespace, start and allocation", async () => {
+    const { scenario, store } = await watching("session-lifecycle")
+    const session = "WorkshopSession/solo-io-w05-7ctf"
+    const recorded = {
+      kind: "WorkshopSession",
+      name: "solo-io-w05-7ctf",
+      environment: "solo-io-w05",
+      portal: "solo-io",
+      workshop: "lab-a01-kagent-getting-started",
+      namespace: "solo-io-w05-7ctf",
+      created: "2026-12-19T16:56:25Z",
+    }
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    assert.deepEqual(store.details(session), {
+      ...recorded,
+      phase: undefined,
+      group: "unknown",
+      message: undefined,
+      url: undefined,
+      allocation: undefined,
+    })
+
+    const allocations = scenario.documents.filter((document) => document.watch === "watch.workshopallocations")
+    // The session turns Allocated, still without its URL, before its allocation appears.
+    scenario.releaseThrough((document) => document === allocations[0])
+    assert.deepEqual(store.details(session), {
+      ...recorded,
+      phase: "Allocated",
+      group: "ready",
+      message: undefined,
+      url: undefined,
+      allocation: { phase: undefined, group: "unknown", message: undefined, user: "solo-io_chpfjccstdud4d7xf376mlfzde" },
+    })
+
+    scenario.releaseThrough((document) => document === allocations[3])
+    assert.deepEqual(store.details(session), {
+      ...recorded,
+      phase: "Allocated",
+      group: "ready",
+      message: undefined,
+      url: "https://solo-io-w05-7ctf.default.educates.test",
+      allocation: { phase: "Allocated", group: "ready", message: undefined, user: "solo-io_chpfjccstdud4d7xf376mlfzde" },
+    })
+
+    scenario.release()
+    assert.equal(store.details(session), null)
+  })
+
+  test("name a session's namespace after its environment and its spec's session id", async () => {
+    const { scenario, store } = await watching("session-lifecycle")
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshopsessions")?.value
+    assert.ok(recorded)
+    const spec = recorded.object.spec ?? {}
+    scenario.print("watch.workshopsessions", {
+      type: "ADDED",
+      object: {
+        ...recorded.object,
+        metadata: { ...recorded.object.metadata, name: "solo-io-w05-other" },
+        spec: { ...spec, session: { ...(spec.session as object), id: "x9z2" } },
+      },
+    })
+    const details = store.details("WorkshopSession/solo-io-w05-other")
+    assert.equal(details?.kind === "WorkshopSession" && details.namespace, "solo-io-w05-x9z2")
+  })
+
+  test("count an environment's sessions, and its portal's, by phase", async () => {
+    const { scenario, store } = await watching("session-lifecycle")
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshopsessions")?.value
+    assert.ok(recorded)
+    const sessions: [string, string, string | undefined][] = [
+      ["solo-io-w05", "a", "Running"],
+      ["solo-io-w05", "b", "Allocated"],
+      ["solo-io-w05", "c", undefined],
+      ["solo-io-w05", "d", "Allocated"],
+      ["solo-io-w05", "e", "Available"],
+      ["solo-io-w05", "f", "Unknown"],
+      ["solo-io-w03", "a", "Available"],
+      ["solo-io-w03", "b", "Stopping"],
+      ["solo-io-w03", "c", "Failed"],
+      ["solo-io-w03", "d", "Pending"],
+      ["solo-io-w03", "e", "Allocating"],
+    ]
+    for (const [environment, id, phase] of sessions) {
+      const labels = { "training.educates.dev/environment.name": environment }
+      scenario.print("watch.workshopsessions", {
+        type: "ADDED",
+        object: {
+          ...recorded.object,
+          metadata: { ...recorded.object.metadata, name: `${environment}-${id}`, labels },
+          status: phase === undefined ? {} : { educates: { phase } },
+        },
+      })
+    }
+    const sessionsOf = (id: string) => {
+      const details = store.details(id)
+      return details?.kind === "WorkshopSession" ? null : details?.sessions
+    }
+    assert.deepEqual(sessionsOf("WorkshopEnvironment/solo-io-w05"), [
+      { phase: "Available", count: 1 },
+      { phase: "Allocated", count: 2 },
+      { phase: "Running", count: 1 },
+      { phase: "Unknown", count: 1 },
+      { phase: undefined, count: 1 },
+    ])
+    assert.deepEqual(sessionsOf("WorkshopEnvironment/solo-io-w03"), [
+      { phase: "Available", count: 1 },
+      { phase: "Allocating", count: 1 },
+      { phase: "Stopping", count: 1 },
+      { phase: "Pending", count: 1 },
+      { phase: "Failed", count: 1 },
+    ])
+    assert.deepEqual(sessionsOf("WorkshopEnvironment/solo-io-w01"), [])
+    assert.deepEqual(sessionsOf("TrainingPortal/solo-io"), [
+      { phase: "Available", count: 2 },
+      { phase: "Allocating", count: 1 },
+      { phase: "Allocated", count: 2 },
+      { phase: "Stopping", count: 1 },
+      { phase: "Pending", count: 1 },
+      { phase: "Failed", count: 1 },
+      { phase: "Running", count: 1 },
+      { phase: "Unknown", count: 1 },
+      { phase: undefined, count: 1 },
+    ])
+  })
+
+  test("are null for a node the store doesn't hold", async () => {
+    const { store } = await watching("healthy-install")
+    assert.equal(store.details("TrainingPortal/acme"), null)
+    assert.equal(store.details("Portals"), null)
+  })
+})

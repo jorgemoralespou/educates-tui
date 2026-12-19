@@ -43,6 +43,80 @@ export interface Tree {
   portals: PortalNode[]
 }
 
+/** How many of a node's sessions are in one phase: none for a session with no phase yet. */
+export interface SessionCount {
+  phase: string | undefined
+  count: number
+}
+
+/** What a portal's Status shows. */
+export interface PortalDetails {
+  kind: "TrainingPortal"
+  name: string
+  phase: string | undefined
+  group: PhaseGroup
+  message: string | undefined
+  url: string | undefined
+  /** Its `status.educates.namespace`. */
+  namespace: string | undefined
+  /** The workshops its spec lists, in its order. */
+  workshops: string[]
+  /** How many environments belong to it. */
+  environments: number
+  /** Its environments' sessions by phase. */
+  sessions: SessionCount[]
+}
+
+/** What an environment's Status shows. */
+export interface EnvironmentDetails {
+  kind: "WorkshopEnvironment"
+  name: string
+  phase: string | undefined
+  group: PhaseGroup
+  message: string | undefined
+  /** The workshop its spec runs. */
+  workshop: string | undefined
+  /** The portal it belongs to, if any. */
+  portal: string | undefined
+  /** Its namespace, which is its name. */
+  namespace: string
+  /** How many sessions it can hold and keeps ready, from its `status.educates`. */
+  capacity: number | undefined
+  reserved: number | undefined
+  sessions: SessionCount[]
+}
+
+/** What a session's Status shows of its WorkshopAllocation. */
+export interface AllocationDetails {
+  phase: string | undefined
+  group: PhaseGroup
+  message: string | undefined
+  /** The user it gives the session to. */
+  user: string | undefined
+}
+
+/** What a session's Status shows. */
+export interface SessionDetails {
+  kind: "WorkshopSession"
+  name: string
+  phase: string | undefined
+  group: PhaseGroup
+  message: string | undefined
+  url: string | undefined
+  environment: string | undefined
+  portal: string | undefined
+  workshop: string | undefined
+  /** `<environment>-<spec.session.id>`, when it has both. */
+  namespace: string | undefined
+  /** When it was created: its `metadata.creationTimestamp`. */
+  created: string | undefined
+  /** Its WorkshopAllocation, once it has one. */
+  allocation: AllocationDetails | undefined
+}
+
+/** The details a node of each kind has, told apart by its kind. */
+export type Details = PortalDetails | EnvironmentDetails | SessionDetails
+
 /** One object the store took in, changed or let go of. */
 export interface Change {
   change: "created" | "changed" | "deleted"
@@ -58,6 +132,8 @@ export interface Store {
   applyEvent(kind: Kind, event: WatchEvent): void
   /** The tree of portals, environments and sessions. */
   tree(): Tree
+  /** The details of the node `id` names, by its kind and name, or null when it holds none. */
+  details(id: string): Details | null
   /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
    * a kind's first list, which seeds the store. A document that changes nothing calls it not at all.
@@ -68,6 +144,19 @@ export interface Store {
 
 const PORTAL_LABEL = "training.educates.dev/portal.name"
 const ENVIRONMENT_LABEL = "training.educates.dev/environment.name"
+
+/** The kind a node's id starts with, or undefined for an id that names none. */
+function kindOf(text: string): Kind | undefined {
+  switch (text) {
+    case "TrainingPortal":
+    case "WorkshopEnvironment":
+    case "WorkshopSession":
+    case "WorkshopAllocation":
+      return text
+    default:
+      return undefined
+  }
+}
 
 /** A node's id: its kind and name. */
 function idOf(kind: Kind, name: string) {
@@ -90,6 +179,28 @@ function same(a: KubeObject, b: KubeObject) {
 
 function phaseOf(object: KubeObject) {
   return object.status?.educates?.phase
+}
+
+/** The phases a node's sessions are counted in, in the order they're shown; any other comes after. */
+const SESSION_PHASES = ["Available", "Allocating", "Allocated", "Stopping", "Pending", "Failed", "Running"]
+
+/** How many sessions are in each phase, leaving out the phases none is in. */
+function countByPhase(sessions: readonly KubeObject[]): SessionCount[] {
+  const counted = new Map<string, number>()
+  // A session with no phase yet is counted under "", which no phase is.
+  for (const session of sessions) {
+    const key = phaseOf(session) ?? ""
+    counted.set(key, (counted.get(key) ?? 0) + 1)
+  }
+  const others = [...counted.keys()].filter((key) => key !== "" && !SESSION_PHASES.includes(key)).sort()
+  const counts: SessionCount[] = []
+  for (const key of [...SESSION_PHASES, ...others, ""]) {
+    const count = counted.get(key) ?? 0
+    if (count > 0) {
+      counts.push({ phase: key === "" ? undefined : key, count })
+    }
+  }
+  return counts
 }
 
 /** The portal an environment belongs to: its owner TrainingPortal, or else its portal label. */
@@ -138,10 +249,19 @@ export function createStore(): Store {
     return { id: idOf("WorkshopSession", name), name, phase, group: phaseGroup(phase) }
   }
 
+  /** The sessions of the environment `name`, from those given. */
+  function sessionsOf(name: string, sessions: readonly KubeObject[]) {
+    return sessions.filter((session) => session.metadata?.labels?.[ENVIRONMENT_LABEL] === name)
+  }
+
+  /** The environments of the portal `name`, from those given. */
+  function environmentsOf(name: string, environments: readonly KubeObject[]) {
+    return environments.filter((environment) => portalOf(environment) === name)
+  }
+
   function environmentNode(environment: KubeObject, sessions: readonly KubeObject[]): EnvironmentNode {
     const name = nameOf(environment)
-    const nodes = sessions
-      .filter((session) => session.metadata?.labels?.[ENVIRONMENT_LABEL] === name)
+    const nodes = sessionsOf(name, sessions)
       .map(sessionNode)
       .sort(byName)
     const phase = phaseOf(environment)
@@ -172,13 +292,105 @@ export function createStore(): Store {
         name,
         phase,
         group: phaseGroup(phase),
-        environments: environments
-          .filter((environment) => portalOf(environment) === name)
+        environments: environmentsOf(name, environments)
           .map((environment) => environmentNode(environment, sessions))
           .sort(byName),
       }
     })
     return { portals: portals.sort(byName) }
+  }
+
+  function portalDetails(portal: KubeObject): PortalDetails {
+    const name = nameOf(portal)
+    const environments = environmentsOf(name, objectsOf("WorkshopEnvironment"))
+    const sessions = objectsOf("WorkshopSession")
+    const phase = phaseOf(portal)
+    const educates = portal.status?.educates
+    return {
+      kind: "TrainingPortal",
+      name,
+      phase,
+      group: phaseGroup(phase),
+      message: educates?.message,
+      url: educates?.url,
+      namespace: educates?.namespace,
+      workshops: (portal.spec?.workshops ?? []).map((workshop) => workshop.name ?? ""),
+      environments: environments.length,
+      sessions: countByPhase(environments.flatMap((environment) => sessionsOf(nameOf(environment), sessions))),
+    }
+  }
+
+  function environmentDetails(environment: KubeObject): EnvironmentDetails {
+    const name = nameOf(environment)
+    const phase = phaseOf(environment)
+    const educates = environment.status?.educates
+    return {
+      kind: "WorkshopEnvironment",
+      name,
+      phase,
+      group: phaseGroup(phase),
+      message: educates?.message,
+      workshop: environment.spec?.workshop?.name,
+      portal: portalOf(environment),
+      namespace: name,
+      capacity: educates?.capacity,
+      reserved: educates?.reserved,
+      sessions: countByPhase(sessionsOf(name, objectsOf("WorkshopSession"))),
+    }
+  }
+
+  function allocationDetails(allocation: KubeObject): AllocationDetails {
+    const phase = phaseOf(allocation)
+    return {
+      phase,
+      group: phaseGroup(phase),
+      message: allocation.status?.educates?.message,
+      user: allocation.spec?.session?.user,
+    }
+  }
+
+  function sessionDetails(session: KubeObject): SessionDetails {
+    const name = nameOf(session)
+    const phase = phaseOf(session)
+    const educates = session.status?.educates
+    const environment = session.metadata?.labels?.[ENVIRONMENT_LABEL]
+    const owner = environment === undefined ? undefined : heldOf("WorkshopEnvironment").get(environment)
+    const id = session.spec?.session?.id
+    // The allocation has its session's name.
+    const allocation = heldOf("WorkshopAllocation").get(name)
+    return {
+      kind: "WorkshopSession",
+      name,
+      phase,
+      group: phaseGroup(phase),
+      message: educates?.message,
+      url: educates?.url,
+      environment,
+      portal: owner ? portalOf(owner) : session.metadata?.labels?.[PORTAL_LABEL],
+      workshop: session.spec?.workshop?.name,
+      namespace: environment !== undefined && id !== undefined ? `${environment}-${id}` : undefined,
+      created: session.metadata?.creationTimestamp,
+      allocation: allocation ? allocationDetails(allocation) : undefined,
+    }
+  }
+
+  function details(id: string): Details | null {
+    const slash = id.indexOf("/")
+    const kind = kindOf(id.slice(0, Math.max(0, slash)))
+    const object = kind === undefined ? undefined : held.get(kind)?.get(id.slice(slash + 1))
+    if (!object) {
+      return null
+    }
+    switch (kind) {
+      case "TrainingPortal":
+        return portalDetails(object)
+      case "WorkshopEnvironment":
+        return environmentDetails(object)
+      case "WorkshopSession":
+        return sessionDetails(object)
+      default:
+        return null
+    }
   }
 
   return {
@@ -211,6 +423,7 @@ export function createStore(): Store {
       }
     },
     tree,
+    details,
     listen: (next) => {
       listener = next
     },

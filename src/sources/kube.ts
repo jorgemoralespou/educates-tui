@@ -18,17 +18,26 @@ export interface KubeObject {
   metadata?: {
     name?: string
     resourceVersion?: string
+    creationTimestamp?: string
     labels?: Record<string, string>
     ownerReferences?: OwnerReference[]
   }
   spec?: {
+    /** The workshop an environment or a session runs. */
     workshop?: { name?: string }
+    /** The workshops a portal lists. */
+    workshops?: { name?: string }[]
+    /** A session's id, which names its namespace, or the user an allocation gives a session to. */
+    session?: { id?: string; user?: string }
   }
   status?: {
     educates?: {
       phase?: string
       message?: string
+      url?: string
+      namespace?: string
       capacity?: number
+      reserved?: number
     }
   }
 }
