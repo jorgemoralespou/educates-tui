@@ -83,7 +83,7 @@ export function watchPods(options: PodWatchOptions): PodWatch {
   const watches = createWatches(options.runner, options.context)
   const held = scopes.map(() => new Map<string, Pod>())
   const listed = scopes.map(() => false)
-  const states: WatchState[] = scopes.map(() => ({ state: "starting" }))
+  const states = scopes.map((): WatchState => ({ state: "starting" }))
 
   scopes.forEach((scope, at) => {
     const pods = held[at] ?? new Map<string, Pod>()
