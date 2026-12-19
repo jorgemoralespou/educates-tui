@@ -28,21 +28,10 @@ import { spawn } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { RESOURCES, WARNING_EVENTS } from "../src/sources/sources.ts"
 
 /** The Educates resources the app watches, named fully qualified. */
-const EDUCATES_RESOURCES = [
-  "trainingportals.training.educates.dev",
-  "workshops.training.educates.dev",
-  "workshopenvironments.training.educates.dev",
-  "workshopsessions.training.educates.dev",
-  "workshopallocations.training.educates.dev",
-  "educatesclusterconfigs.config.educates.dev",
-  "secretsmanagers.platform.educates.dev",
-  "sessionmanagers.platform.educates.dev",
-  "lookupservices.platform.educates.dev",
-]
-
-const WARNING_EVENTS = ["events", "--all-namespaces", "--field-selector", "type=Warning"]
+const EDUCATES_RESOURCES = RESOURCES.map(({ resource }) => resource)
 
 const LIST = ["-o", "json"]
 const WATCH = ["--watch", "--output-watch-events", "-o", "json"]

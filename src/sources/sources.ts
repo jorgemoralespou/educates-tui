@@ -18,7 +18,7 @@ export const RESOURCES: readonly { kind: EducatesKind; resource: string }[] = [
 ]
 
 /** What kubectl's `get` names for the Warning Events of every namespace. */
-const WARNINGS = ["events", "--all-namespaces", "--field-selector", "type=Warning"]
+export const WARNING_EVENTS: readonly string[] = ["events", "--all-namespaces", "--field-selector", "type=Warning"]
 
 /** The wait before the first retry of a failed watch, doubled for each failure after it. */
 const FIRST_RETRY = 1000
@@ -191,7 +191,7 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
 
 /** Lists, then watches, the Warning Events of every namespace into the store, and keeps them watched. */
 function keepWarnings(watches: Watches, store: Store) {
-  watches.keep(WARNINGS, {
+  watches.keep(WARNING_EVENTS, {
     list: (document) => {
       const events = parseEventList(document)
       if (events) {
