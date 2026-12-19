@@ -273,6 +273,27 @@ describe("the details pane", () => {
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
   })
 
+  test("the help line offers only the tabs and the URL the selected node has", async () => {
+    const { app } = await open("healthy-install", { columns: 290, rows: 30 })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    /** The tab keys and the open key the help line offers. */
+    const offered = () => help().match(/\b[1-4] \w+ tab\b|\bo open URL\b/g) ?? []
+    const all = ["1 Status tab", "2 Events tab", "3 Pods tab", "4 YAML tab"]
+    assert.deepEqual(offered(), ["1 Status tab"], "the Portals root")
+    app.press("j")
+    assert.deepEqual(offered(), [...all, "o open URL"], "a portal")
+    app.press("j")
+    assert.deepEqual(offered(), all, "an environment")
+    // The Workshops root, then its first workshop.
+    app.press("end")
+    assert.deepEqual(offered(), ["1 Status tab"], "the Workshops root")
+    app.press("l")
+    app.press("j")
+    assert.deepEqual(offered(), ["1 Status tab", "4 YAML tab"], "a workshop, which the recording gives no URL")
+    app.press("shift+tab")
+    assert.deepEqual(offered(), ["1 Status tab", "4 YAML tab"], "the strip")
+  })
+
   test("highlights one field at a time while it has the focus", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 40 })
     app.press("j")

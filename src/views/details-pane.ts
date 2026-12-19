@@ -98,6 +98,8 @@ export interface DetailsPane {
   moveEvent(key: Key, direction: VerticalArrow): boolean
   /** The tab drawn last. */
   tab(): TabName
+  /** The tabs of the node drawn last, in their order. */
+  tabs(): TabName[]
   /** Whether the details pane has the focus: its Status, its Events, its Pods or its YAML. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
@@ -515,6 +517,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     },
     moveEvent: (key, direction) => shownTab === "events" && events.move(key, direction),
     tab: () => shownTab,
+    tabs: () => tabs.map((candidate) => candidate.value),
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
   }

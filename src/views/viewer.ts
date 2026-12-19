@@ -547,6 +547,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
+    /** Whether the details pane is drawn, whose tabs the keys `1` to `4` open. */
+    let detailsDrawn = false
     if (drawStrip(frame, strip, context, options.store)) {
       stripSelected = true
     }
@@ -565,6 +567,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
           stripSelected = false
         }
         views.details.draw(frame, detailsPane, selectedNode())
+        detailsDrawn = true
       }
     }
     if (streamPane) {
@@ -577,8 +580,17 @@ export function createViewer(options: ViewerOptions): AppOptions {
       drawHelp(frame, helpRect, helpLine(keymap.help([PICKER, DIALOG])))
     } else {
       const scope = focusedScope()
+      const url = urlOf(selectedNode())
+      /** Whether the help line offers a key: not one for a tab or a URL the node lacks. */
+      const offered = (entry: KeyHelpEntry) => {
+        const tab = TAB_KEYS.get(entry.action)
+        if (tab) {
+          return detailsDrawn && views.details.tabs().includes(tab)
+        }
+        return entry.action !== "open" || (url !== undefined && url !== "")
+      }
       // While the filter is typed in, the keys that work everywhere are its text.
-      const entries = keymap.help(scope).filter((entry) => scope !== FILTER || entry.scope === FILTER)
+      const entries = keymap.help(scope).filter((entry) => (scope === FILTER ? entry.scope === FILTER : offered(entry)))
       drawHelp(frame, helpRect, helpLine(entries))
     }
     drawFullHelp(frame)

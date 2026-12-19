@@ -55,7 +55,8 @@ describe("the viewer", () => {
     assert.ok(stream && stream.y > 1 && stream.y < 28, `the stream pane starts at row ${stream?.y}`)
     assert.equal(
       app.screen()[29]?.trim(),
-      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 2 Events tab · 3 Pods tab · 4 YAML tab · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
+      // The Portals root is selected, which has only the Status and no URL.
+      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · c switch context · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
     )
   })
 
