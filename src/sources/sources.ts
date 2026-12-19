@@ -8,6 +8,7 @@ const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "TrainingPortal", resource: "trainingportals.training.educates.dev" },
   { kind: "WorkshopEnvironment", resource: "workshopenvironments.training.educates.dev" },
   { kind: "WorkshopSession", resource: "workshopsessions.training.educates.dev" },
+  { kind: "WorkshopAllocation", resource: "workshopallocations.training.educates.dev" },
 ]
 
 export interface SourcesOptions {
@@ -22,7 +23,7 @@ export interface Sources {
   stop(): void
 }
 
-/** Lists, then watches, each resource of the tree on the context in view, into the store. */
+/** Lists, then watches, each resource of the tree and the details on the context in view, into the store. */
 export function startSources(options: SourcesOptions): Sources {
   const { runner, context } = options
   const handles: ProcessHandle[] = []

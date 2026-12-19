@@ -32,7 +32,7 @@ describe("the store's changes", () => {
 
   test("each kind's first list seeds the store and notifies, reporting nothing", async () => {
     const { store, notified } = await listening("healthy-install")
-    assert.deepEqual(notified, [[], [], []])
+    assert.deepEqual(notified, [[], [], [], []])
     assert.equal(store.tree().portals[0]?.environments.length, 11)
   })
 
@@ -40,19 +40,24 @@ describe("the store's changes", () => {
     const { scenario, store, notified } = await listening("healthy-install")
     const before = store.tree()
     scenario.release()
-    assert.deepEqual(notified, [[], [], []])
+    assert.deepEqual(notified, [[], [], [], []])
     assert.deepEqual(store.tree(), before)
   })
 
   test("reports each object created, changed or deleted after the seed", async () => {
     const { scenario, notified } = await listening("session-lifecycle")
     scenario.release()
-    assert.deepEqual(notified.slice(3), [
+    assert.deepEqual(notified.slice(4), [
       ["created WorkshopSession/solo-io-w05-7ctf"],
       ["changed WorkshopSession/solo-io-w05-7ctf"],
       ["changed WorkshopSession/solo-io-w05-7ctf"],
+      ["created WorkshopAllocation/solo-io-w05-7ctf"],
+      ["changed WorkshopAllocation/solo-io-w05-7ctf"],
       ["changed WorkshopSession/solo-io-w05-7ctf"],
+      ["changed WorkshopAllocation/solo-io-w05-7ctf"],
+      ["changed WorkshopAllocation/solo-io-w05-7ctf"],
       ["deleted WorkshopSession/solo-io-w05-7ctf"],
+      ["deleted WorkshopAllocation/solo-io-w05-7ctf"],
     ])
   })
 
@@ -65,7 +70,7 @@ describe("the store's changes", () => {
       ...replayed.value,
       object: { ...object, metadata: { ...object.metadata, resourceVersion: "1" } },
     })
-    assert.deepEqual(notified.slice(3), [["changed WorkshopEnvironment/solo-io-w01"]])
+    assert.deepEqual(notified.slice(4), [["changed WorkshopEnvironment/solo-io-w01"]])
   })
 })
 
