@@ -1,7 +1,19 @@
-import type { ProcessRunner } from "../runner/process-runner.ts"
+import { type ProcessRunner, runToEnd } from "../runner/process-runner.ts"
+
+/** The Secret that holds a portal's admin credentials. */
+export interface AdminSecret {
+  /** The portal's name. */
+  portal: string
+  /** The portal's namespace, which the Secret is in. */
+  namespace: string
+  /** The Secret's name. */
+  name: string
+}
 
 export interface LocalActionsOptions {
   runner: ProcessRunner
+  /** The kube context in view, which the Secret is read from. */
+  context: string
   /** The operating system, as `process.platform` names it: it picks the commands. */
   platform: string
 }
@@ -16,6 +28,16 @@ export interface LocalActions {
   open(url: string): Promise<string>
   /** Copies `value`, which goes to the clipboard command's stdin; `what` names it in the message. */
   copy(value: string, what: string): Promise<string>
+  /**
+   * Reads the portal's admin password from its Secret and copies it, keeping it no longer than
+   * the copy takes. What it resolves to never holds the password.
+   */
+  copyAdminPassword(secret: AdminSecret): Promise<string>
+}
+
+/** The part of a Secret the copy reads. */
+interface Secret {
+  data?: { password?: string }
 }
 
 /** A command line: the command and its arguments. */
@@ -59,6 +81,34 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
     return NO_CLIPBOARD
   }
 
+  /**
+   * The password `secret` holds, or null when it can't be read. Why is never said: kubectl's
+   * output, and an error made from it, may hold the Secret.
+   */
+  async function readPassword(secret: AdminSecret): Promise<string | null> {
+    const read = await runToEnd(options.runner, "kubectl", [
+      "--context",
+      options.context,
+      "get",
+      "secret",
+      secret.name,
+      "-n",
+      secret.namespace,
+      "-o",
+      "json",
+    ])
+    if (read.code !== 0) {
+      return null
+    }
+    try {
+      const encoded = (JSON.parse(read.stdout) as Secret).data?.password
+      const password = encoded === undefined ? "" : Buffer.from(encoded, "base64").toString("utf8")
+      return password === "" ? null : password
+    } catch {
+      return null
+    }
+  }
+
   return {
     open: async (url) => {
       const command = OPEN.get(options.platform)
@@ -72,5 +122,12 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
       return exit.code === 0 ? `Opened ${url}.` : `Couldn't open ${url}: ${command} ${ended(exit.code)}.`
     },
     copy: async (value, what) => (await toClipboard(value)) ?? `Copied ${what}.`,
+    copyAdminPassword: async (secret) => {
+      const password = await readPassword(secret)
+      if (password === null) {
+        return `Couldn't read the admin password of ${secret.portal}.`
+      }
+      return (await toClipboard(password)) ?? `Copied the admin password of ${secret.portal}.`
+    },
   }
 }

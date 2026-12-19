@@ -426,7 +426,7 @@ describe("the store's tree", () => {
 })
 
 describe("the store's details", () => {
-  test("give a portal's phase, message, URL, namespace, workshops, environments and sessions", async () => {
+  test("give a portal's phase, message, URL, namespace, admin Secret, workshops, environments and sessions", async () => {
     const { store } = await watching("healthy-install")
     assert.deepEqual(store.details("TrainingPortal/solo-io"), {
       kind: "TrainingPortal",
@@ -436,6 +436,7 @@ describe("the store's details", () => {
       message: undefined,
       url: "https://solo-io-ui.default.educates.test",
       namespace: "solo-io-ui",
+      adminSecret: "training-portal-admin-credentials",
       workshops: [
         "lab-a01-llm-consumption",
         "lab-a04-llm-guardrails",

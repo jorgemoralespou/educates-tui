@@ -146,7 +146,11 @@ export function createViewer(options: ViewerOptions): AppOptions {
   const tree = createPortalTree(options.store)
   const pods = createPodsTab(options)
   const details = createDetailsPane(options.store, pods)
-  const actions = createLocalActions({ runner: options.runner, platform: options.platform ?? process.platform })
+  const actions = createLocalActions({
+    runner: options.runner,
+    context: options.context,
+    platform: options.platform ?? process.platform,
+  })
   /** What the last copy or open said, which the help line shows in place of the keys until the next key. */
   let message = ""
   options.store.listen(() => options.redraw())
@@ -199,7 +203,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
   function copy() {
     const field = details.focused() && details.tab() === "status" ? details.field() : null
     if (field) {
-      if (field.value === NONE) {
+      if (field.adminSecret) {
+        report(actions.copyAdminPassword(field.adminSecret))
+      } else if (field.value === NONE) {
         say(NOTHING_TO_COPY)
       } else {
         report(actions.copy(field.value, field.label))

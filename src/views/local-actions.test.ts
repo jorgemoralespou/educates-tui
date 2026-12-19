@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 import { createTestApp } from "tui"
-import { createFakeRunner } from "../runner/fake-runner.ts"
+import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
 import { flush, playScenario, type Scenario, type WatchDocument } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
@@ -229,5 +230,193 @@ describe("o opens", () => {
       await flush()
       assert.equal(helpLine(app), "Opening a URL is not available: no open-URL command is on the PATH.", platform)
     }
+  })
+})
+
+/** The fake password of the hand-made admin credentials Secret, decoded. */
+const PASSWORD = "fixture-admin-password"
+/** The same password as the Secret holds it. */
+const ENCODED = "Zml4dHVyZS1hZG1pbi1wYXNzd29yZA=="
+
+const SECRET = new URL("../../test/fixtures/hand-made/training-portal-admin-credentials.json", import.meta.url)
+
+/** The details pane's rows, with each run of spaces made one. */
+function pane(app: TestApp) {
+  const top = app.screen()[1] ?? ""
+  const x = top.indexOf("╭", 1)
+  return app
+    .screen()
+    .slice(2)
+    .map((line) =>
+      line
+        .slice(x + 1)
+        .replace(/[│┃]\s*$/, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+}
+
+/** The command line that reads the admin credentials Secret of the recorded portal solo-io. */
+function secretRead(scenario: Scenario) {
+  return scenario.line(["get", "secret", "training-portal-admin-credentials", "-n", "solo-io-ui", "-o", "json"])
+}
+
+/** Records every screen the steps draw, to check none of them ever shows the password. */
+function screens(app: TestApp) {
+  const drawn: string[] = []
+  return {
+    press: (...keys: string[]) => {
+      for (const key of keys) {
+        app.press(key)
+        drawn.push(app.screen().join("\n"))
+      }
+    },
+    flush: async () => {
+      await flush()
+      drawn.push(app.screen().join("\n"))
+    },
+    /** Fails when any screen drawn so far holds the password, plain or as the Secret holds it. */
+    assertNoPassword: () => {
+      assert.ok(drawn.length > 0)
+      for (const screen of drawn) {
+        assert.ok(!screen.includes(PASSWORD) && !screen.includes(ENCODED), screen)
+      }
+    },
+  }
+}
+
+describe("the admin password", () => {
+  test("shows masked in a portal's Status, with the key that copies it", async () => {
+    const { app } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+    press(app, "j")
+    assert.ok(pane(app).includes("Admin password •••••••• y copies it"), pane(app).join("\n"))
+  })
+})
+
+describe("y on the admin password", () => {
+  test("reads the portal's admin Secret once, writes its password to pbcopy's stdin and never draws it", async () => {
+    const { app, runner, scenario } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+    runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
+    runner.on("pbcopy").returns("")
+    const steps = screens(app)
+    steps.press("j", "tab", "end", "y")
+    await steps.flush()
+    assert.deepEqual(
+      runner.started.filter((line) => / get secrets?( |$)/.test(line)),
+      [secretRead(scenario)],
+    )
+    assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: PASSWORD }])
+    assert.equal(helpLine(app), "Copied the admin password of solo-io.")
+    steps.assertNoPassword()
+  })
+
+  for (const { name, script } of [
+    {
+      name: "kubectl fails, even with the password in its stderr",
+      script: (runner: FakeRunner, line: string) =>
+        runner.on(line).fails(`error: it broke near "password": "${ENCODED}" (${PASSWORD})\n`, 1),
+    },
+    {
+      name: "kubectl prints a Secret cut short",
+      script: (runner: FakeRunner, line: string) => runner.on(line).returns(readFileSync(SECRET, "utf8").slice(0, 120)),
+    },
+    {
+      name: "kubectl prints something other than a Secret",
+      script: (runner: FakeRunner, line: string) => runner.on(line).returns(`password: ${PASSWORD}\n`),
+    },
+    {
+      name: "the Secret has no password",
+      script: (runner: FakeRunner, line: string) =>
+        runner.on(line).returns(JSON.stringify({ kind: "Secret", data: { username: "ZWR1Y2F0ZXM=" } })),
+    },
+  ]) {
+    test(`says only that it couldn't read the password when ${name}`, async () => {
+      const { app, runner, scenario } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+      script(runner, secretRead(scenario))
+      runner.on("pbcopy").returns("")
+      const steps = screens(app)
+      steps.press("j", "tab", "end", "y")
+      await steps.flush()
+      assert.equal(helpLine(app), "Couldn't read the admin password of solo-io.")
+      assert.deepEqual(runner.stdin, [], "nothing is copied")
+      steps.assertNoPassword()
+    })
+  }
+
+  test("says only how the clipboard command failed when it does", async () => {
+    const { app, runner, scenario } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+    runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
+    runner.on("pbcopy").fails(`pbcopy: can't take ${PASSWORD}\n`, 1)
+    const steps = screens(app)
+    steps.press("j", "tab", "end", "y")
+    await steps.flush()
+    assert.equal(helpLine(app), "Couldn't copy: pbcopy exited with 1.")
+    steps.assertNoPassword()
+  })
+
+  test("says copying is not available without a clipboard command", async () => {
+    const { app, runner, scenario } = await open("healthy-install", "linux", { columns: 140, rows: 40 })
+    runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
+    runner.on("wl-copy").missing()
+    runner.on("xclip -selection clipboard").missing()
+    const steps = screens(app)
+    steps.press("j", "tab", "end", "y")
+    await steps.flush()
+    assert.equal(helpLine(app), "Copying is not available: no clipboard command is on the PATH.")
+    steps.assertNoPassword()
+  })
+
+  test("never reaches the store", async () => {
+    const { app, runner, scenario, store } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+    runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
+    runner.on("pbcopy").returns("")
+    press(app, "j", "tab", "end", "y")
+    await flush()
+    assert.equal(runner.stdin[0]?.text, PASSWORD)
+    const held = JSON.stringify([
+      store.tree(),
+      store.health(),
+      store.watches(),
+      store.details("TrainingPortal/solo-io"),
+      store.object("TrainingPortal/solo-io"),
+    ])
+    assert.ok(!held.includes(PASSWORD) && !held.includes(ENCODED))
+  })
+
+  test("reads no Secret and copies nothing for a portal that names no admin Secret yet", async () => {
+    const { app, runner, scenario } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+    runner.on("pbcopy").returns("")
+    const portal = scenario.documents.find((document) => document.watch === "watch.trainingportals")
+    assert.ok(portal)
+    const { object } = portal.value
+    scenario.print("watch.trainingportals", {
+      type: "MODIFIED",
+      object: {
+        ...object,
+        metadata: { ...object.metadata, resourceVersion: "1" },
+        status: { educates: { ...object.status?.educates, credentialSecrets: undefined } },
+      },
+    })
+    press(app, "j")
+    assert.ok(pane(app).includes("Admin password –"), pane(app).join("\n"))
+    press(app, "tab", "end", "y")
+    await flush()
+    assert.ok(!runner.started.some((line) => / get secrets?( |$)/.test(line)))
+    assert.deepEqual(runner.stdin, [])
+    assert.equal(helpLine(app), "Nothing to copy here.")
+  })
+
+  test("never asks for the robot credentials Secret, nor lists Secrets", async () => {
+    const { app, runner, scenario } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
+    runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
+    runner.on("pbcopy").returns("")
+    runner.on("open https://solo-io-ui.default.educates.test").returns("")
+    press(app, "j", "y", "o", "tab", "y", "end", "y", "4", "y", "1", "y")
+    await flush()
+    assert.ok(!runner.started.some((line) => line.includes("robot")))
+    assert.deepEqual(
+      [...new Set(runner.started.filter((line) => / get secrets?( |$)/.test(line)))],
+      [secretRead(scenario)],
+    )
   })
 })
