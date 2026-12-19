@@ -604,6 +604,8 @@ function portalOf(environment: KubeObject) {
 export function createStore(launched = ""): Store {
   let context = launched
   const held = new Map<Kind, Map<string, KubeObject>>()
+  /** The kinds whose first list is in: a kind's first list is its baseline. */
+  const listedKinds = new Set<Kind>()
   const watchStates = new Map<WatchKind, WatchState>()
   const entries: StreamEntry[] = []
   let nextSeq = 0
@@ -660,7 +662,7 @@ export function createStore(launched = ""): Store {
    * which it follows, unless their watch failed before it.
    */
   function summarizeOnce() {
-    if (!summarized && warningsSettled && KINDS.every((kind) => held.has(kind))) {
+    if (!summarized && warningsSettled && KINDS.every((kind) => listedKinds.has(kind))) {
       summarized = true
       summarize()
     }
@@ -677,6 +679,7 @@ export function createStore(launched = ""): Store {
     record({ source: "app", kind: "Context", name: context, text: counts.join(" · "), group: undefined, nodes: [] })
   }
 
+  /** The objects of `kind`, which an object put in or taken out changes. */
   function heldOf(kind: Kind) {
     let objects = held.get(kind)
     if (!objects) {
@@ -684,6 +687,11 @@ export function createStore(launched = ""): Store {
       held.set(kind, objects)
     }
     return objects
+  }
+
+  /** The object of `kind` named `name`, if the store holds it. */
+  function objectNamed(kind: Kind, name: string) {
+    return held.get(kind)?.get(name)
   }
 
   /**
@@ -719,9 +727,7 @@ export function createStore(launched = ""): Store {
    * list is in. Until then, one that names a portal is taken to belong to it.
    */
   function withoutPortal(portal: string | undefined) {
-    // The store holds a kind once its first list is in.
-    const portals = held.get("TrainingPortal")
-    return portal === undefined || (portals !== undefined && !portals.has(portal))
+    return portal === undefined || (listedKinds.has("TrainingPortal") && !objectNamed("TrainingPortal", portal))
   }
 
   /**
@@ -757,7 +763,7 @@ export function createStore(launched = ""): Store {
       case "WorkshopAllocation": {
         const session = kind === "WorkshopAllocation" ? (labels?.[SESSION_LABEL] ?? name) : name
         const environment = labels?.[ENVIRONMENT_LABEL]
-        const owner = environment === undefined ? undefined : heldOf("WorkshopEnvironment").get(environment)
+        const owner = environment === undefined ? undefined : objectNamed("WorkshopEnvironment", environment)
         const portal = owner ? portalOf(owner) : labels?.[PORTAL_LABEL]
         return [
           idOf("WorkshopSession", session),
@@ -821,7 +827,7 @@ export function createStore(launched = ""): Store {
     const group = about?.apiVersion?.split("/")[0] ?? ""
     const kind = EDUCATES_GROUPS.includes(group) ? KINDS.find((candidate) => candidate === about?.kind) : undefined
     if (kind !== undefined) {
-      const object = heldOf(kind).get(about?.name ?? "")
+      const object = objectNamed(kind, about?.name ?? "")
       return object ? nodesOf(kind, object) : null
     }
     const namespace = event.metadata?.namespace ?? about?.namespace
@@ -830,7 +836,7 @@ export function createStore(launched = ""): Store {
     if (session) {
       return nodesOf("WorkshopSession", session)
     }
-    const environment = namespace === undefined ? undefined : heldOf("WorkshopEnvironment").get(namespace)
+    const environment = namespace === undefined ? undefined : objectNamed("WorkshopEnvironment", namespace)
     if (environment) {
       const name = about?.name ?? ""
       const workshop =
@@ -1003,9 +1009,9 @@ export function createStore(launched = ""): Store {
     const phase = phaseOf(session)
     const educates = session.status?.educates
     const environment = session.metadata?.labels?.[ENVIRONMENT_LABEL]
-    const owner = environment === undefined ? undefined : heldOf("WorkshopEnvironment").get(environment)
+    const owner = environment === undefined ? undefined : objectNamed("WorkshopEnvironment", environment)
     // The allocation has its session's name.
-    const allocation = heldOf("WorkshopAllocation").get(name)
+    const allocation = objectNamed("WorkshopAllocation", name)
     return {
       kind: "WorkshopSession",
       name,
@@ -1048,7 +1054,7 @@ export function createStore(launched = ""): Store {
   function lookUp(id: string) {
     const slash = id.indexOf("/")
     const kind = kindOf(id.slice(0, Math.max(0, slash)))
-    const object = kind === undefined ? undefined : held.get(kind)?.get(id.slice(slash + 1))
+    const object = kind === undefined ? undefined : objectNamed(kind, id.slice(slash + 1))
     return kind !== undefined && object ? { kind, object } : null
   }
 
@@ -1114,11 +1120,12 @@ export function createStore(launched = ""): Store {
       if (failures.has(kind)) {
         recovered(kind)
       }
-      const seeding = !held.has(kind)
-      const listed = new Set(objects.map(nameOf))
+      const seeding = !listedKinds.has(kind)
+      listedKinds.add(kind)
+      const names = new Set(objects.map(nameOf))
       const applied: Applied[] = []
       for (const name of [...heldOf(kind).keys()]) {
-        const removed = listed.has(name) ? null : remove(kind, name)
+        const removed = names.has(name) ? null : remove(kind, name)
         if (removed) {
           applied.push(removed)
         }
@@ -1210,7 +1217,7 @@ export function createStore(launched = ""): Store {
       if (watchStates.get("EducatesClusterConfig")?.state === "not-installed") {
         return "not-installed"
       }
-      return held.has("EducatesClusterConfig") ? "installed" : "unknown"
+      return listedKinds.has("EducatesClusterConfig") ? "installed" : "unknown"
     },
     tree,
     details,
@@ -1227,6 +1234,7 @@ export function createStore(launched = ""): Store {
     reset: (next) => {
       context = next
       held.clear()
+      listedKinds.clear()
       watchStates.clear()
       failures.clear()
       warnings.clear()

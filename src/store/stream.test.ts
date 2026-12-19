@@ -279,6 +279,34 @@ describe("the store's stream", () => {
     )
   })
 
+  test("takes a kind's first list as its baseline though a node of that kind was looked for before it came in", async () => {
+    const runner = createFakeRunner()
+    const scenario = playScenario(runner, "session-lifecycle")
+    const environments = runner.on(scenario.line(["get", "workshopenvironments.training.educates.dev", "-o", "json"])).cue()
+    const allocations = runner.on(scenario.line(["get", "workshopallocations.training.educates.dev", "-o", "json"])).cue()
+    const store = createStore(scenario.context)
+    startSources({ runner, context: scenario.context, store })
+    await flush()
+
+    // A session arrives, and its details are asked for, while its environment and allocation aren't listed yet.
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    assert.ok(store.details("WorkshopSession/solo-io-w05-7ctf"))
+    const allocation = scenario.documents.find((document) => document.watch === "watch.workshopallocations")?.value
+    assert.ok(allocation)
+    environments.print(recordedList("session-lifecycle", "workshopenvironments"))
+    environments.end()
+    allocations.print(JSON.stringify({ apiVersion: "v1", items: [allocation.object], kind: "List" }))
+    allocations.end()
+    await flush()
+    assert.deepEqual(
+      store
+        .stream()
+        .filter((entry) => entry.kind === "WorkshopEnvironment" || entry.kind === "WorkshopAllocation")
+        .map(line),
+      [],
+    )
+  })
+
   test("takes each kind's first list as a baseline, summed up in one line once every kind's is in", async () => {
     mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 })
     const runner = createFakeRunner()
