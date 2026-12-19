@@ -2,10 +2,9 @@ import assert from "node:assert/strict"
 import { afterEach, describe, mock, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
 import { flush, notInstalled, playScenario, recordedFailure } from "../runner/scenario.ts"
-import { createStore, type Store } from "../store/store.ts"
+import { createStore, type Store, type WatchKind } from "../store/store.ts"
 import { RESOURCES, startSources } from "./sources.ts"
 
-type Kind = ReturnType<Store["watches"]>[number]["kind"]
 
 const PORTALS = "trainingportals.training.educates.dev"
 const ENVIRONMENTS = "workshopenvironments.training.educates.dev"
@@ -21,7 +20,7 @@ function states(store: Store) {
 }
 
 /** The full state of one kind's watch. */
-function stateOf(store: Store, kind: Kind) {
+function stateOf(store: Store, kind: WatchKind) {
   return store.watches().find((watch) => watch.kind === kind)?.state
 }
 

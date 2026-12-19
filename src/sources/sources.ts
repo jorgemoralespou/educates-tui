@@ -1,10 +1,10 @@
 import type { ProcessExit, ProcessHandle, ProcessRunner } from "../runner/process-runner.ts"
 import type { Store, WatchState } from "../store/store.ts"
 import { createDocumentSplitter } from "./json-documents.ts"
-import { type Kind, parseEventChange, parseEventList, parseList, parseWatchEvent } from "./kube.ts"
+import { type EducatesKind, parseEventChange, parseEventList, parseList, parseWatchEvent } from "./kube.ts"
 
 /** The resources the sources watch, named fully qualified, and the kind each holds. */
-export const RESOURCES: readonly { kind: Kind; resource: string }[] = [
+export const RESOURCES: readonly { kind: EducatesKind; resource: string }[] = [
   { kind: "TrainingPortal", resource: "trainingportals.training.educates.dev" },
   { kind: "WorkshopEnvironment", resource: "workshopenvironments.training.educates.dev" },
   { kind: "WorkshopSession", resource: "workshopsessions.training.educates.dev" },
@@ -213,7 +213,7 @@ function keepWarnings(watches: Watches, store: Store) {
 function watchContext(options: SourcesOptions): Watches {
   const { runner, context, store } = options
   const watches = createWatches(runner, context)
-  const listed = new Set<Kind>()
+  const listed = new Set<EducatesKind>()
   for (const { kind, resource } of RESOURCES) {
     watches.keep([resource], {
       list: (document) => {

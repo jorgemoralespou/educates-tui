@@ -5,7 +5,7 @@
  */
 
 /** The Educates kinds the store holds. */
-export type Kind =
+export type EducatesKind =
   | "TrainingPortal"
   | "WorkshopEnvironment"
   | "WorkshopSession"

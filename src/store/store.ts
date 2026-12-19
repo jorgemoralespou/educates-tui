@@ -1,6 +1,6 @@
 import {
   type Condition,
-  type Kind,
+  type EducatesKind,
   type KubeEvent,
   type KubeEventChange,
   type KubeObject,
@@ -212,7 +212,7 @@ export interface Health {
 /** One object the store took in, changed or let go of. */
 export interface Change {
   change: "created" | "changed" | "deleted"
-  kind: Kind
+  kind: EducatesKind
   name: string
 }
 
@@ -233,7 +233,7 @@ export type WatchState =
   | { state: "not-installed" }
 
 /** What a watch is of: an Educates kind, or `Event` for the Warning Events. */
-export type WatchKind = Kind | "Event"
+export type WatchKind = EducatesKind | "Event"
 
 /** A watch and its state. */
 export interface WatchStatus {
@@ -286,9 +286,9 @@ export interface WarningEvent {
 /** What the cluster holds, as the watches report it, and the selectors the views draw from. */
 export interface Store {
   /** Applies a kind's list: the first seeds the store. */
-  applyList(kind: Kind, objects: readonly KubeObject[]): void
+  applyList(kind: EducatesKind, objects: readonly KubeObject[]): void
   /** Applies one watch event of a kind. */
-  applyEvent(kind: Kind, event: WatchEvent): void
+  applyEvent(kind: EducatesKind, event: WatchEvent): void
   /** Applies the Warning Events' list: the first holds those still in the cluster at launch. */
   applyWarningList(events: readonly KubeEvent[]): void
   /** Applies one event of the Warning Event watch. */
@@ -362,7 +362,7 @@ const ENVIRONMENT_LABEL = "training.educates.dev/environment.name"
 const SESSION_LABEL = "training.educates.dev/session.name"
 
 /** The kind a node's id starts with, or undefined for an id that names none. */
-function kindOf(text: string): Kind | undefined {
+function kindOf(text: string): EducatesKind | undefined {
   switch (text) {
     case "TrainingPortal":
     case "WorkshopEnvironment":
@@ -376,7 +376,7 @@ function kindOf(text: string): Kind | undefined {
 }
 
 /** A node's id: its kind and name. */
-function idOf(kind: Kind, name: string) {
+function idOf(kind: EducatesKind, name: string) {
   return `${kind}/${name}`
 }
 
@@ -471,7 +471,7 @@ interface Applied {
 const NONE = "–"
 
 /** The kind of an installer resource, or undefined for a kind that isn't one. */
-function installerKind(kind: Kind): InstallerKind | undefined {
+function installerKind(kind: EducatesKind): InstallerKind | undefined {
   switch (kind) {
     case "EducatesClusterConfig":
     case "SecretsManager":
@@ -488,7 +488,7 @@ function installerKind(kind: Kind): InstallerKind | undefined {
  * resource's `Ready` condition's, another kind's phase's, or none for a workshop, which has no
  * phase.
  */
-function groupOf(kind: Kind, object: KubeObject): PhaseGroup | undefined {
+function groupOf(kind: EducatesKind, object: KubeObject): PhaseGroup | undefined {
   const installer = installerKind(kind)
   if (installer !== undefined) {
     return installerStatus(installer, object).group
@@ -533,7 +533,7 @@ function installerChanges(before: KubeObject, after: KubeObject): { text: string
 }
 
 /** Every kind the store holds: a record, so that the type checker finds a kind left out. */
-const HELD_KINDS: Record<Kind, true> = {
+const HELD_KINDS: Record<EducatesKind, true> = {
   TrainingPortal: true,
   WorkshopEnvironment: true,
   WorkshopSession: true,
@@ -544,7 +544,7 @@ const HELD_KINDS: Record<Kind, true> = {
   SessionManager: true,
   LookupService: true,
 }
-const KINDS = Object.keys(HELD_KINDS) as Kind[]
+const KINDS = Object.keys(HELD_KINDS) as EducatesKind[]
 
 function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`
@@ -603,9 +603,9 @@ function portalOf(environment: KubeObject) {
  */
 export function createStore(launched = ""): Store {
   let context = launched
-  const held = new Map<Kind, Map<string, KubeObject>>()
+  const held = new Map<EducatesKind, Map<string, KubeObject>>()
   /** The kinds whose first list is in: a kind's first list is its baseline. */
-  const listedKinds = new Set<Kind>()
+  const listedKinds = new Set<EducatesKind>()
   const watchStates = new Map<WatchKind, WatchState>()
   const entries: StreamEntry[] = []
   let nextSeq = 0
@@ -690,7 +690,7 @@ export function createStore(launched = ""): Store {
   }
 
   /** The objects of `kind`, which an object put in or taken out changes. */
-  function heldOf(kind: Kind) {
+  function heldOf(kind: EducatesKind) {
     let objects = held.get(kind)
     if (!objects) {
       objects = new Map()
@@ -700,7 +700,7 @@ export function createStore(launched = ""): Store {
   }
 
   /** The object of `kind` named `name`, if the store holds it. */
-  function objectNamed(kind: Kind, name: string) {
+  function objectNamed(kind: EducatesKind, name: string) {
     return held.get(kind)?.get(name)
   }
 
@@ -708,7 +708,7 @@ export function createStore(launched = ""): Store {
    * Puts an object in the store, and says how that changed it, or null when it didn't. A portal's
    * inline credentials are masked first: the store never holds them.
    */
-  function put(kind: Kind, given: KubeObject): Applied | null {
+  function put(kind: EducatesKind, given: KubeObject): Applied | null {
     const object = kind === "TrainingPortal" ? withoutInlineSecrets(given) : given
     const objects = heldOf(kind)
     const name = nameOf(object)
@@ -721,7 +721,7 @@ export function createStore(launched = ""): Store {
   }
 
   /** Takes an object out of the store, and says so, or null when it held none of that name. */
-  function remove(kind: Kind, name: string): Applied | null {
+  function remove(kind: EducatesKind, name: string): Applied | null {
     const objects = heldOf(kind)
     const before = objects.get(name)
     if (!before) {
@@ -756,7 +756,7 @@ export function createStore(launched = ""): Store {
    * tree up to its root or the group. An allocation is shown with its session, so it relates to
    * the session's nodes, and an installer resource with the health strip.
    */
-  function nodesOf(kind: Kind, object: KubeObject): string[] {
+  function nodesOf(kind: EducatesKind, object: KubeObject): string[] {
     if (installerKind(kind) !== undefined) {
       return [HEALTH]
     }
@@ -798,7 +798,7 @@ export function createStore(launched = ""): Store {
    * A context with no Educates 4 install, such as an Educates 3.x cluster that has the training
    * resource types, has none to write.
    */
-  function report(kind: Kind, applied: Applied) {
+  function report(kind: EducatesKind, applied: Applied) {
     const { before, after } = applied
     const object = after ?? before
     if (!object || install() === "not-installed") {
@@ -833,7 +833,7 @@ export function createStore(launched = ""): Store {
     }
   }
 
-  function objectsOf(kind: Kind): KubeObject[] {
+  function objectsOf(kind: EducatesKind): KubeObject[] {
     return [...(held.get(kind)?.values() ?? [])]
   }
 
