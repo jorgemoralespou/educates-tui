@@ -1,5 +1,6 @@
 import { drawBox, type Frame, type Rect, ScrollArea, text, truncate } from "tui"
 import type { Store, StreamEntry } from "../store/store.ts"
+import { clock } from "./clock.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** The activity stream's pane, with the view state that keeps its place while entries arrive. */
@@ -13,16 +14,6 @@ export interface StreamPane {
   scroll(rows: number): boolean
   /** Whether the stream has the focus, as it was drawn last. */
   focused(): boolean
-}
-
-function twoDigits(value: number) {
-  return String(value).padStart(2, "0")
-}
-
-/** A time of day, in the local time zone, to the second. */
-function clock(time: number) {
-  const date = new Date(time)
-  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}:${twoDigits(date.getSeconds())}`
 }
 
 /** Draws one entry on the row `y` of `clip`: its time, then its kind, name and text in its group's colour. */
