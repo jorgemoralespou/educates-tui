@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, describe, mock, test } from "node:test"
 import { createTestApp } from "tui"
 import { createFakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario, type Scenario, type WatchDocument } from "../runner/scenario.ts"
+import { flush, playScenario, recordedFailure, type Scenario, type WatchDocument } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -83,15 +83,26 @@ function registryEvents(base: WatchDocument) {
 
 /**
  * Runs the whole app on `session-lifecycle` and a mocked clock, the Warning Events listed as
- * `launch` gives them, up to the session's creation.
+ * `launch` gives them, up to the session's creation. The Events' first list fails, as kubectl
+ * does when it can't reach the server, when `listing` says so.
  */
-async function open(launch: (base: WatchDocument) => WatchDocument[], size = { columns: 260, rows: 30 }) {
+async function open(
+  launch: (base: WatchDocument) => WatchDocument[],
+  size = { columns: 260, rows: 30 },
+  listing: "returns" | "fails" = "returns",
+) {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: new Date(2026, 11, 19, 16, 56, 25).getTime() })
   const runner = createFakeRunner()
   const scenario = playScenario(runner, "session-lifecycle")
   const base = recorded(scenario)
   const items = launch(base).map((event) => event.object)
-  runner.on(scenario.line(["get", ...WARNINGS, "-o", "json"])).returns(`${JSON.stringify({ items, kind: "List" })}\n`)
+  const list = runner.on(scenario.line(["get", ...WARNINGS, "-o", "json"]))
+  const lost = recordedFailure("failing-watch", "watch.trainingportals")
+  if (listing === "fails") {
+    list.fails(lost.stderr, lost.code)
+  } else {
+    list.returns(`${JSON.stringify({ items, kind: "List" })}\n`)
+  }
   const store = createStore(scenario.context)
   let app: TestApp | undefined
   const viewer = createViewer({
@@ -110,7 +121,9 @@ async function open(launch: (base: WatchDocument) => WatchDocument[], size = { c
   await flush()
   const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
   scenario.releaseThrough((document) => document === sessions[0])
-  return { app, scenario, base }
+  /** Lists the Events from now on. */
+  const listed = () => list.returns(`${JSON.stringify({ items, kind: "List" })}\n`)
+  return { app, scenario, base, listed }
 }
 
 /** Presses each key in turn. */
@@ -279,6 +292,21 @@ describe("the Events tab", () => {
       `16:56:31 Unhealthy pod/solo-io-w05-7ctf-f4945b647-f7qtv ${PROBE} 1`,
       "",
     ])
+  })
+
+  test("says why on its last row while the Event watch is retrying", async () => {
+    const { app, listed } = await open(registryEvents, WIDE, "fails")
+    press(app, ...ENVIRONMENT, "2")
+    const refused = "! The connection to the server 127.0.0.1:1 was refused - did you specify the right host or port?"
+    assert.equal(pane(app)[2], "Time Reason Object Message Count")
+    assert.ok(!pane(app).includes("No Warning Events."), "the tab doesn't know of none")
+    assert.equal(pane(app).at(-1), refused)
+
+    listed()
+    mock.timers.tick(1000)
+    await flush()
+    assert.ok(!pane(app).includes(refused), "the error is gone")
+    assert.match(pane(app)[3] ?? "", /^16:50:12 BackOff /)
   })
 
   test("takes the focus with Tab, moves its highlight with j and k, and names its keys", async () => {
