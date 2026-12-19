@@ -41,6 +41,18 @@ describe("the Node process runner", () => {
     assert.equal((await handle.exited).code, 3)
   })
 
+  test("reports the exit of a process whose child it leaves running, when its output is ignored", async () => {
+    const runner = createNodeRunner()
+    // As wl-copy and xclip do: the child serves the clipboard on, holding the stdout it inherited.
+    const forks = `require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 3000)"], { stdio: "inherit", detached: true }).unref()`
+    const handle = runner.start(node, ["-e", forks], { stdin: "copied value", ignoreOutput: true })
+    const ended = await Promise.race([
+      handle.exited.then((exit) => exit.code),
+      new Promise((resolve) => setTimeout(() => resolve("still running"), 1500)),
+    ])
+    assert.equal(ended, 0)
+  })
+
   test("tracks the processes it started until they end, and stops one on request", async () => {
     const runner = createNodeRunner()
     const forever = runner.start(node, ["-e", "setInterval(() => {}, 1000)"])

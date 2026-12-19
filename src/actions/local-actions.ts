@@ -72,7 +72,8 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
    */
   async function toClipboard(value: string): Promise<string | null> {
     for (const [command, ...args] of clipboard) {
-      const exit = await options.runner.start(command, args, { stdin: value }).exited
+      // wl-copy and xclip leave a child serving the clipboard, which holds the output it inherits.
+      const exit = await options.runner.start(command, args, { stdin: value, ignoreOutput: true }).exited
       if (exit.notFound) {
         continue
       }
@@ -115,7 +116,8 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
       if (command === undefined) {
         return NO_OPEN
       }
-      const exit = await options.runner.start(command, [url]).exited
+      // The browser it starts may hold the output it inherits for as long as it runs.
+      const exit = await options.runner.start(command, [url], { ignoreOutput: true }).exited
       if (exit.notFound) {
         return NO_OPEN
       }
