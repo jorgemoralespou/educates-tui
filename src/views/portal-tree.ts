@@ -3,8 +3,8 @@ import type { PhaseGroup } from "../store/phase.ts"
 import {
   type EnvironmentNode,
   PORTALS_ROOT,
+  type ResourceTree,
   type Store,
-  type Tree as StoreTree,
   WITHOUT_PORTAL,
   WORKSHOPS_ROOT,
 } from "../store/store.ts"
@@ -66,7 +66,7 @@ function load(environment: EnvironmentNode) {
 }
 
 /** The tree's items from the store's tree, what each row shows, and each node's parent. */
-function build(tree: StoreTree) {
+function build(tree: ResourceTree) {
   const shown = new Map<string, Shown>([
     [PORTALS_ROOT, { name: rootLabel(PORTALS_ROOT), details: "" }],
     [WORKSHOPS_ROOT, { name: rootLabel(WORKSHOPS_ROOT), details: "" }],

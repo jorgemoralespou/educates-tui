@@ -60,7 +60,7 @@ export interface WorkshopNode {
  * The explorer's tree: the Portals root's portals, the environments without a portal and the
  * Workshops root's workshops, sorted by name at every level.
  */
-export interface Tree {
+export interface ResourceTree {
   portals: PortalNode[]
   /**
    * The environments that name no portal the store holds, with their sessions. Until the portals
@@ -304,7 +304,7 @@ export interface Store {
    */
   install(): "installed" | "not-installed" | "unknown"
   /** The tree of portals, environments and sessions. */
-  tree(): Tree
+  tree(): ResourceTree
   /** The details of the node `id` names, by its kind and name, or null when it holds none. */
   details(id: string): Details | null
   /** The object the node `id` names, whole, as the watches last reported it, or null when it holds none. */
@@ -945,7 +945,7 @@ export function createStore(launched = ""): Store {
     }
   }
 
-  function tree(): Tree {
+  function tree(): ResourceTree {
     const environments = objectsOf("WorkshopEnvironment")
     const sessions = objectsOf("WorkshopSession")
     const portals = objectsOf("TrainingPortal").map((portal): PortalNode => {
