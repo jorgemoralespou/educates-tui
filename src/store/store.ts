@@ -961,7 +961,6 @@ export function createStore(context = ""): Store {
     const educates = session.status?.educates
     const environment = session.metadata?.labels?.[ENVIRONMENT_LABEL]
     const owner = environment === undefined ? undefined : heldOf("WorkshopEnvironment").get(environment)
-    const id = session.spec?.session?.id
     // The allocation has its session's name.
     const allocation = heldOf("WorkshopAllocation").get(name)
     return {
@@ -974,7 +973,7 @@ export function createStore(context = ""): Store {
       environment,
       portal: owner ? portalOf(owner) : session.metadata?.labels?.[PORTAL_LABEL],
       workshop: session.spec?.workshop?.name,
-      namespace: environment !== undefined && id !== undefined ? `${environment}-${id}` : undefined,
+      namespace: sessionNamespace(session),
       created: session.metadata?.creationTimestamp,
       allocation: allocation ? allocationDetails(allocation) : undefined,
     }
