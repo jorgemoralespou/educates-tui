@@ -39,9 +39,26 @@ export interface PortalNode {
   environments: EnvironmentNode[]
 }
 
-/** The explorer's tree: the Portals root's portals, sorted by name at every level. */
+/** A workshop in the tree. */
+export interface WorkshopNode {
+  id: string
+  name: string
+  /** Its `spec.title`. */
+  title?: string
+}
+
+/**
+ * The explorer's tree: the Portals root's portals, the environments without a portal and the
+ * Workshops root's workshops, sorted by name at every level.
+ */
 export interface Tree {
   portals: PortalNode[]
+  /**
+   * The environments that name no portal the store holds, with their sessions. Until the portals
+   * are listed, an environment that names a portal is taken to belong to it.
+   */
+  environmentsWithoutPortal: EnvironmentNode[]
+  workshops: WorkshopNode[]
 }
 
 /** How many of a node's sessions are in one phase: none for a session with no phase yet. */
@@ -115,8 +132,23 @@ export interface SessionDetails {
   allocation: AllocationDetails | undefined
 }
 
+/** What a workshop's Status shows. */
+export interface WorkshopDetails {
+  kind: "Workshop"
+  name: string
+  title: string | undefined
+  difficulty: string | undefined
+  duration: string | undefined
+  /** Its `spec.url`. */
+  url: string | undefined
+  /** The portals whose spec lists it, by name. */
+  portals: string[]
+  /** The environments whose spec runs it, by name. */
+  environments: string[]
+}
+
 /** The details a node of each kind has, told apart by its kind. */
-export type Details = PortalDetails | EnvironmentDetails | SessionDetails
+export type Details = PortalDetails | EnvironmentDetails | SessionDetails | WorkshopDetails
 
 /** The kinds of the installer resources, which the health strip shows. */
 export type InstallerKind = "EducatesClusterConfig" | "SecretsManager" | "SessionManager" | "LookupService"
@@ -244,6 +276,7 @@ function kindOf(text: string): Kind | undefined {
     case "WorkshopEnvironment":
     case "WorkshopSession":
     case "WorkshopAllocation":
+    case "Workshop":
       return text
     default:
       return undefined
@@ -427,7 +460,24 @@ export function createStore(): Store {
           .sort(byName),
       }
     })
-    return { portals: portals.sort(byName) }
+    const workshops = objectsOf("Workshop").map(
+      (workshop): WorkshopNode => ({
+        id: idOf("Workshop", nameOf(workshop)),
+        name: nameOf(workshop),
+        title: workshop.spec?.title,
+      }),
+    )
+    const names = new Set(portals.map((portal) => portal.name))
+    // The store holds a kind once its first list is in.
+    const portalsListed = held.has("TrainingPortal")
+    const environmentsWithoutPortal = environments
+      .filter((environment) => {
+        const portal = portalOf(environment)
+        return portal === undefined || (portalsListed && !names.has(portal))
+      })
+      .map((environment) => environmentNode(environment, sessions))
+      .sort(byName)
+    return { portals: portals.sort(byName), environmentsWithoutPortal, workshops: workshops.sort(byName) }
   }
 
   function portalDetails(portal: KubeObject): PortalDetails {
@@ -504,6 +554,28 @@ export function createStore(): Store {
     }
   }
 
+  function workshopDetails(workshop: KubeObject): WorkshopDetails {
+    const name = nameOf(workshop)
+    const spec = workshop.spec
+    const names = (objects: readonly KubeObject[]) => objects.map(nameOf).sort()
+    return {
+      kind: "Workshop",
+      name,
+      title: spec?.title,
+      difficulty: spec?.difficulty,
+      duration: spec?.duration,
+      url: spec?.url,
+      portals: names(
+        objectsOf("TrainingPortal").filter((portal) =>
+          (portal.spec?.workshops ?? []).some((listed) => listed.name === name),
+        ),
+      ),
+      environments: names(
+        objectsOf("WorkshopEnvironment").filter((environment) => environment.spec?.workshop?.name === name),
+      ),
+    }
+  }
+
   /** The kind and object the node `id` names, or null when the store holds none. */
   function lookUp(id: string) {
     const slash = id.indexOf("/")
@@ -525,6 +597,8 @@ export function createStore(): Store {
         return environmentDetails(object)
       case "WorkshopSession":
         return sessionDetails(object)
+      case "Workshop":
+        return workshopDetails(object)
       default:
         return null
     }

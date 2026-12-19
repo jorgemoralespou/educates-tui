@@ -256,7 +256,7 @@ describe("the watches", () => {
 
   test("an install that appears later fills the tree, with no restart", async () => {
     const { runner, store } = await withoutEducates()
-    assert.deepEqual(store.tree(), { portals: [] })
+    assert.deepEqual(store.tree(), { portals: [], environmentsWithoutPortal: [], workshops: [] })
 
     playScenario(runner, "healthy-install")
     await tick(30_000)

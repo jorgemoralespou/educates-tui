@@ -15,9 +15,15 @@ const TABS = [
   { value: "yaml", label: "YAML" },
 ]
 
-/** The tabs a node has: Pods and YAML only on portals, environments and sessions, which have details. */
+/**
+ * The tabs a node has: every tab on a portal, an environment or a session, Status and YAML on a
+ * workshop, which has no pods, and only Status on a node without details.
+ */
 function tabsOf(details: Details | null) {
-  return details ? TABS : TABS.filter((candidate) => candidate.value === "status")
+  if (!details) {
+    return TABS.filter((candidate) => candidate.value === "status")
+  }
+  return details.kind === "Workshop" ? TABS.filter((candidate) => candidate.value !== "pods") : TABS
 }
 
 /** The strip's tabs: it has no pods of its own. */
@@ -142,25 +148,35 @@ function healthFields(theme: Theme, health: Health): Field[] {
   return fields
 }
 
-/** The Status fields of a node, by its kind. */
+function messageField(details: { message: string | undefined }): Field {
+  return { label: "Message", value: shown(details.message) }
+}
+
+/** A list of names, one a line, or "–" when there are none. */
+function names(values: readonly string[]) {
+  return values.length > 0 ? values.join("\n") : NONE
+}
+
+/**
+ * The Status fields of a node, by its kind. Each case reads the details it narrows to one kind:
+ * natively, only a single kind's case narrows the union.
+ */
 function statusFields(theme: Theme, details: Details): Field[] {
-  const phase = phaseField(theme, details)
-  const message = { label: "Message", value: shown(details.message) }
   switch (details.kind) {
     case "TrainingPortal":
       return [
-        phase,
-        message,
+        phaseField(theme, details),
+        messageField(details),
         { label: "URL", value: shown(details.url) },
         { label: "Namespace", value: shown(details.namespace) },
-        { label: "Workshops", value: details.workshops.length > 0 ? details.workshops.join("\n") : NONE },
+        { label: "Workshops", value: names(details.workshops) },
         { label: "Environments", value: String(details.environments) },
         { label: "Sessions", value: sessionCounts(details.sessions) },
       ]
     case "WorkshopEnvironment":
       return [
-        phase,
-        message,
+        phaseField(theme, details),
+        messageField(details),
         { label: "Workshop", value: shown(details.workshop) },
         { label: "Portal", value: shown(details.portal) },
         { label: "Namespace", value: details.namespace },
@@ -171,8 +187,8 @@ function statusFields(theme: Theme, details: Details): Field[] {
     case "WorkshopSession": {
       const allocation = details.allocation
       const fields: Field[] = [
-        phase,
-        message,
+        phaseField(theme, details),
+        messageField(details),
         { label: "URL", value: shown(details.url) },
         { label: "Environment", value: shown(details.environment) },
         { label: "Portal", value: shown(details.portal) },
@@ -189,6 +205,16 @@ function statusFields(theme: Theme, details: Details): Field[] {
       }
       return fields
     }
+    case "Workshop":
+      // A workshop has no phase and no message.
+      return [
+        { label: "Title", value: shown(details.title) },
+        { label: "Difficulty", value: shown(details.difficulty) },
+        { label: "Duration", value: shown(details.duration) },
+        { label: "URL", value: shown(details.url) },
+        { label: "Portals", value: names(details.portals) },
+        { label: "Environments", value: names(details.environments) },
+      ]
   }
 }
 
@@ -260,7 +286,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       revealHighlighted(rows, area.rows)
       reveal = false
     }
-    const hint = "Select a portal, an environment or a session to see its status."
+    const hint = "Select a portal, an environment, a session or a workshop to see its status."
     ScrollArea.Root(
       frame,
       {
@@ -284,7 +310,9 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
           hasFocus = viewport.focused
           const { x, y } = viewport.rect
           if (!shownFields) {
-            text(frame, x, y, hint, muted, viewport.rect)
+            wrap(hint, viewport.rect.columns).forEach((line, row) =>
+              text(frame, x, y + row, line, muted, viewport.rect),
+            )
             return
           }
           const first = viewport.api.offset()

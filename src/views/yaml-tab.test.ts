@@ -169,6 +169,16 @@ describe("the YAML tab", () => {
     assert.deepEqual(load(rows.join("\n")), withoutManagedFields(recorded))
   })
 
+  test("shows a workshop whole", async () => {
+    // Its last-applied annotation is about 2,500 columns on one line.
+    const { app } = await open("healthy-install", { columns: 4400, rows: 200 })
+    for (const key of ["end", "l", "j", "4"]) {
+      app.press(key)
+    }
+    const expected = listed("healthy-install", "workshops", "lab-a01-kagent-getting-started")
+    assert.deepEqual(load(tabRows(app).join("\n")), expected)
+  })
+
   test("a click opens it, and 1 goes back to the Status", async () => {
     const { app } = await open("healthy-install")
     app.press("j")
@@ -185,7 +195,7 @@ describe("the YAML tab", () => {
     app.press("4")
     const tabRow = (app.screen()[2] ?? "").slice(detailsColumn(app))
     assert.match(tabRow, /^│\s+Status\s+│$/, "the root's only tab is the Status")
-    assert.equal(tabRows(app)[0], "Select a portal, an environment or a session to see its status.")
+    assert.equal(tabRows(app)[0], "Select a portal, an environment, a session or a workshop to see its")
     app.press("j")
     assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
   })

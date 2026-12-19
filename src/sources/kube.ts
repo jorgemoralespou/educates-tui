@@ -10,6 +10,7 @@ export type Kind =
   | "WorkshopEnvironment"
   | "WorkshopSession"
   | "WorkshopAllocation"
+  | "Workshop"
   | "EducatesClusterConfig"
   | "SecretsManager"
   | "SessionManager"
@@ -48,6 +49,11 @@ export interface KubeObject {
     session?: { id?: string; user?: string }
     /** EducatesClusterConfig's mode: `Managed` or `Inline`. */
     mode?: string
+    /** A workshop's title, difficulty, duration and URL. */
+    title?: string
+    difficulty?: string
+    duration?: string
+    url?: string
   }
   status?: {
     educates?: {

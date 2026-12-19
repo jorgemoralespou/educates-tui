@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
 import { flush, playScenario } from "../runner/scenario.ts"
@@ -13,6 +14,13 @@ async function watching(name: string) {
   startSources({ runner, context: scenario.context, store })
   await flush()
   return { runner, scenario, store }
+}
+
+/** The first recorded document of `watch` in the scenario `name`, to make others from. */
+function recordedFrom(name: string, watch: string) {
+  const document = playScenario(createFakeRunner(), name).documents.find((candidate) => candidate.watch === watch)
+  assert.ok(document, `${name} records a document of ${watch}`)
+  return document
 }
 
 describe("the store's changes", () => {
@@ -153,6 +161,93 @@ describe("the store's tree", () => {
     assert.equal(environmentsOf()[1]?.[1]?.length, 11)
   })
 
+  test("groups the environments no portal holds, with their sessions, and has none in the group while there are none", async () => {
+    const { scenario, store } = await watching("throwaway-environments")
+    const withoutPortal = () =>
+      store.tree().environmentsWithoutPortal.map((node) => [node.id, node.phase, node.workshop, node.sessions.length])
+    assert.deepEqual(withoutPortal(), [])
+
+    scenario.releaseThrough((document) => document.value.object.metadata.name === "educates-tui-fixture-orphan")
+    assert.deepEqual(withoutPortal(), [
+      ["WorkshopEnvironment/educates-tui-fixture-orphan", undefined, "lab-a01-llm-consumption", 0],
+    ])
+
+    scenario.release()
+    assert.deepEqual(withoutPortal(), [
+      ["WorkshopEnvironment/educates-tui-fixture-failing", "Pending", "educates-tui-missing-workshop", 0],
+      ["WorkshopEnvironment/educates-tui-fixture-orphan", "Running", "lab-a01-llm-consumption", 0],
+    ])
+
+    // No recording has a session of an environment without a portal: this one is made from a portal's.
+    const { value } = recordedFrom("session-lifecycle", "watch.workshopsessions")
+    scenario.print("watch.workshopsessions", {
+      type: "ADDED",
+      object: {
+        ...value.object,
+        metadata: {
+          ...value.object.metadata,
+          name: "educates-tui-fixture-orphan-a1b2",
+          labels: { "training.educates.dev/environment.name": "educates-tui-fixture-orphan" },
+        },
+      },
+    })
+    assert.deepEqual(
+      store.tree().environmentsWithoutPortal[1]?.sessions.map((node) => node.id),
+      ["WorkshopSession/educates-tui-fixture-orphan-a1b2"],
+    )
+    assert.equal(store.tree().portals[0]?.environments.length, 11)
+  })
+
+  test("has none in the group once its environments are deleted", async () => {
+    const { scenario, store } = await watching("failing-environment")
+    const withoutPortal = () => store.tree().environmentsWithoutPortal.map((node) => node.name)
+    assert.deepEqual(withoutPortal(), ["educates-tui-fixture-failing", "educates-tui-fixture-orphan"])
+
+    scenario.releaseThrough((document) => document.value.type === "DELETED")
+    assert.deepEqual(withoutPortal(), ["educates-tui-fixture-failing"])
+    scenario.release()
+    assert.deepEqual(withoutPortal(), [])
+  })
+
+  test("groups an environment that names a portal the store doesn't hold, once the portals are listed", async () => {
+    const runner = createFakeRunner()
+    const scenario = playScenario(runner, "healthy-install")
+    const portals = runner.on(scenario.line(["get", "trainingportals.training.educates.dev", "-o", "json"])).cue()
+    const store = createStore()
+    startSources({ runner, context: scenario.context, store })
+    await flush()
+    const withoutPortal = () => store.tree().environmentsWithoutPortal.map((node) => node.name)
+    assert.deepEqual(withoutPortal(), [], "an environment's portal may not be listed yet")
+
+    const listed = new URL("../../test/fixtures/healthy-install/list-before.trainingportals.out", import.meta.url)
+    portals.print(readFileSync(listed, "utf8"))
+    portals.end()
+    await flush()
+    assert.deepEqual(withoutPortal(), [])
+
+    const { value } = recordedFrom("healthy-install", "watch.workshopenvironments")
+    scenario.print("watch.workshopenvironments", {
+      type: "ADDED",
+      object: {
+        ...value.object,
+        metadata: {
+          ...value.object.metadata,
+          name: "gone-w01",
+          resourceVersion: "1",
+          labels: { "training.educates.dev/portal.name": "gone" },
+          ownerReferences: [],
+        },
+      },
+    })
+    assert.deepEqual(withoutPortal(), ["gone-w01"])
+
+    // A portal's environments outlive it until the garbage collector deletes them.
+    const portal = recordedFrom("healthy-install", "watch.trainingportals").value
+    scenario.print("watch.trainingportals", { type: "DELETED", object: portal.object })
+    assert.equal(withoutPortal().length, 12)
+    assert.deepEqual(store.tree().portals, [])
+  })
+
   test("sorts portals, environments and sessions by name, whatever order they come in", async () => {
     const { scenario, store } = await watching("session-lifecycle")
     const environment = scenario.documents.find((document) => document.watch === "watch.workshopenvironments")
@@ -274,6 +369,37 @@ describe("the store's tree", () => {
         ["solo-io-w05-unknown", "unknown"],
       ],
     )
+  })
+
+  test("holds every workshop, sorted by name, with its title, as the watch changes them", async () => {
+    const { scenario, store } = await watching("healthy-install")
+    const workshops = () => store.tree().workshops.map((workshop) => [workshop.id, workshop.title])
+    assert.deepEqual(workshops(), [
+      ["Workshop/lab-a01-kagent-getting-started", "Getting Started with kagent"],
+      ["Workshop/lab-a01-llm-consumption", "Program agentgateway for LLM Consumption"],
+      ["Workshop/lab-a02-operations-agent", "Operate the Cluster with an Agent"],
+      ["Workshop/lab-a03-agent-skills", "Build AI Agents with Agent Skills"],
+      ["Workshop/lab-a04-llm-guardrails", "Apply LLM Guardrails with agentgateway"],
+      ["Workshop/lab-b01-federate-mcp", "Federate MCP Servers with agentgateway"],
+      ["Workshop/lab-b01-kmcp-servers", "Build, Run and Deploy MCP Servers with kmcp"],
+      ["Workshop/lab-b02-agent-mcp-tools", "Give Agents Custom MCP Tools"],
+      ["Workshop/lab-b03-mcp-oauth", "Secure Your MCP Servers with OAuth"],
+      ["Workshop/lab-c01-agents-over-a2a", "Talk to Agents over A2A"],
+      ["Workshop/lab-c02-delegate-from-a-coding-agent", "Delegate to kagent from Your Coding Agent"],
+    ])
+
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshops")?.value
+    assert.ok(recorded)
+    scenario.print("watch.workshops", {
+      type: "ADDED",
+      object: { ...recorded.object, metadata: { ...recorded.object.metadata, name: "intro" }, spec: {} },
+    })
+    scenario.print("watch.workshops", { type: "DELETED", object: recorded.object })
+    assert.deepEqual(workshops().slice(0, 2), [
+      ["Workshop/intro", undefined],
+      ["Workshop/lab-a01-llm-consumption", "Program agentgateway for LLM Consumption"],
+    ])
+    assert.equal(workshops().length, 11)
   })
 
   test("follows the watches: a session joins the environment its label names, then goes", async () => {
@@ -455,7 +581,7 @@ describe("the store's details", () => {
     }
     const sessionsOf = (id: string) => {
       const details = store.details(id)
-      return details?.kind === "WorkshopSession" ? null : details?.sessions
+      return details?.kind === "TrainingPortal" || details?.kind === "WorkshopEnvironment" ? details.sessions : null
     }
     assert.deepEqual(sessionsOf("WorkshopEnvironment/solo-io-w05"), [
       { phase: "Available", count: 1 },
@@ -483,6 +609,78 @@ describe("the store's details", () => {
       { phase: "Unknown", count: 1 },
       { phase: undefined, count: 1 },
     ])
+  })
+
+  test("give a workshop's title, difficulty, duration, URL, the portals listing it and the environments running it", async () => {
+    const { scenario, store } = await watching("throwaway-environments")
+    assert.deepEqual(store.details("Workshop/lab-a01-llm-consumption"), {
+      kind: "Workshop",
+      name: "lab-a01-llm-consumption",
+      title: "Program agentgateway for LLM Consumption",
+      difficulty: "beginner",
+      duration: "30m",
+      url: undefined,
+      portals: ["solo-io"],
+      environments: ["solo-io-w01"],
+    })
+
+    // The orphan environment runs it too; a second portal lists it, and no recorded workshop has a URL.
+    scenario.release()
+    const portal = scenario.documents.find((document) => document.watch === "watch.trainingportals")?.value
+    const workshop = scenario.documents.find(
+      (document) => document.value.object.metadata.name === "lab-a01-llm-consumption",
+    )?.value
+    assert.ok(portal && workshop)
+    scenario.print("watch.trainingportals", {
+      type: "ADDED",
+      object: {
+        ...portal.object,
+        metadata: { ...portal.object.metadata, name: "acme" },
+        spec: {
+          ...portal.object.spec,
+          workshops: [{ name: "lab-b01-federate-mcp" }, { name: "lab-a01-llm-consumption" }],
+        },
+      },
+    })
+    const url = "https://github.com/educates/lab-a01-llm-consumption"
+    scenario.print("watch.workshops", {
+      type: "MODIFIED",
+      object: {
+        ...workshop.object,
+        metadata: { ...workshop.object.metadata, resourceVersion: "1" },
+        spec: { ...workshop.object.spec, url },
+      },
+    })
+    assert.deepEqual(store.details("Workshop/lab-a01-llm-consumption"), {
+      kind: "Workshop",
+      name: "lab-a01-llm-consumption",
+      title: "Program agentgateway for LLM Consumption",
+      difficulty: "beginner",
+      duration: "30m",
+      url,
+      portals: ["acme", "solo-io"],
+      environments: ["educates-tui-fixture-orphan", "solo-io-w01"],
+    })
+  })
+
+  test("give a workshop no portal lists and no environment runs, with neither", async () => {
+    const { scenario, store } = await watching("healthy-install")
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshops")?.value
+    assert.ok(recorded)
+    scenario.print("watch.workshops", {
+      type: "ADDED",
+      object: { ...recorded.object, metadata: { ...recorded.object.metadata, name: "intro" }, spec: {} },
+    })
+    assert.deepEqual(store.details("Workshop/intro"), {
+      kind: "Workshop",
+      name: "intro",
+      title: undefined,
+      difficulty: undefined,
+      duration: undefined,
+      url: undefined,
+      portals: [],
+      environments: [],
+    })
   })
 
   test("are null for a node the store doesn't hold", async () => {

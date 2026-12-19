@@ -106,6 +106,18 @@ describe("the Pods tab", () => {
     assert.equal(pane(app)[0], "Status Pods YAML")
   })
 
+  test("is not there on a workshop, which has Status and YAML tabs only, and 3 opens nothing", async () => {
+    const { app, runner } = await open("healthy-install")
+    press(app, "end", "l", "j")
+    assert.equal(title(app), "Workshop lab-a01-kagent-getting-started")
+    assert.equal(pane(app)[0], "Status YAML")
+
+    app.press("3")
+    assert.equal(pane(app)[0], "Status YAML")
+    assert.match(pane(app)[2] ?? "", /^Title Getting Started with kagent$/)
+    assert.ok(!runner.started.some((line) => line.includes(" get pods ")), "no pod is listed")
+  })
+
   test("opens with 3 and watches a portal's namespace while it is open", async () => {
     const { app, runner, scenario } = await open("healthy-install")
     const [list, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")

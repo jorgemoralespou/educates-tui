@@ -9,6 +9,7 @@ export const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "WorkshopEnvironment", resource: "workshopenvironments.training.educates.dev" },
   { kind: "WorkshopSession", resource: "workshopsessions.training.educates.dev" },
   { kind: "WorkshopAllocation", resource: "workshopallocations.training.educates.dev" },
+  { kind: "Workshop", resource: "workshops.training.educates.dev" },
   // A context has an Educates 4 install when this resource type exists.
   { kind: "EducatesClusterConfig", resource: "educatesclusterconfigs.config.educates.dev" },
   { kind: "SecretsManager", resource: "secretsmanagers.platform.educates.dev" },
