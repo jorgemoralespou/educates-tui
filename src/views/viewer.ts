@@ -43,6 +43,8 @@ const DETAILS = "details"
 const PODS = "pods"
 /** The scope of the keys that work while the details pane has the focus on its YAML tab. */
 const YAML = "yaml"
+/** The scope of the keys that work while the stream pane has the focus. */
+const STREAM = "stream"
 
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
@@ -72,6 +74,12 @@ const SCROLLS = new Map<string, number>([
   ["scroll-down", 1],
 ])
 
+/** The rows the stream scrolls, by the action of the keys that stand for them. */
+const STREAM_SCROLLS = new Map<string, number>([
+  ["stream-up", -1],
+  ["stream-down", 1],
+])
+
 const keymap = createKeymap([
   { keys: "?", action: "help", description: "help" },
   { keys: ["q", "ctrl+c"], action: "quit", description: "quit" },
@@ -95,6 +103,9 @@ const keymap = createKeymap([
   // The YAML's viewport takes the arrows itself; the letters reach the app, which scrolls it.
   { keys: ["up", "k"], action: "scroll-up", description: "scroll up", scope: YAML },
   { keys: ["down", "j"], action: "scroll-down", description: "scroll down", scope: YAML },
+  // The stream's viewport takes the arrows itself; the letters reach the app, which scrolls it.
+  { keys: ["up", "k"], action: "stream-up", description: "scroll up", scope: STREAM },
+  { keys: ["down", "j"], action: "stream-down", description: "scroll down", scope: STREAM },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
@@ -158,6 +169,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (scroll) {
       return details.scroll(scroll)
     }
+    const streamScroll = action === null ? undefined : STREAM_SCROLLS.get(action)
+    if (streamScroll) {
+      return stream.scroll(streamScroll)
+    }
     if (action === "status" || action === "pods" || action === "yaml") {
       return details.open(action)
     }
@@ -182,6 +197,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (pods.focused()) {
       return PODS
     }
+    if (stream.focused()) {
+      return STREAM
+    }
     if (!details.focused()) {
       return undefined
     }
@@ -189,7 +207,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, PODS, YAML]))
+    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, PODS, YAML, STREAM]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(

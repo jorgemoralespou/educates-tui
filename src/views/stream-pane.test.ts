@@ -27,6 +27,8 @@ async function open(name: string, size = { columns: 120, rows: 30 }) {
   const scenario = playScenario(runner, name)
   const store = createStore(scenario.context)
   let app: TestApp | undefined
+  /** Whether a store change draws a frame at once, as a key pressed after it needs. */
+  let settling = true
   const viewer = createViewer({
     runner,
     context: scenario.context,
@@ -34,13 +36,21 @@ async function open(name: string, size = { columns: 120, rows: 30 }) {
     quit: () => {},
     redraw: () => {
       app?.frame.redraw()
-      app?.settle()
+      if (settling) {
+        app?.settle()
+      }
     },
   })
   app = createTestApp({ ...viewer, ...size })
   startSources({ runner, context: scenario.context, store })
   await flush()
-  return { app, runner, scenario, store }
+  /** Runs `changes` with a frame drawn only when the screen is next read: for thousands of entries. */
+  const quietly = (changes: () => void) => {
+    settling = false
+    changes()
+    settling = true
+  }
+  return { app, runner, scenario, store, quietly }
 }
 
 /** The stream pane's rows, inside its border and without its scroll bar. */
@@ -119,6 +129,72 @@ describe("the stream pane", () => {
     assert.equal(at("LookupService cluster  condition Ready True → False"), RED)
     assert.equal(at("LookupService cluster  phase Installing → Ready"), GREEN)
     assert.equal(at("LookupService cluster  condition Ready False → True"), GREEN)
+  })
+
+  test("stays where it is scrolled back to while entries arrive, and follows the newest again from the end", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.release()
+    const session = scenario.documents.find((document) => document.watch === "watch.workshopsessions")?.value
+    assert.ok(session)
+    /** Prints a session with no phase yet, which the stream reports as created. */
+    const create = (name: string) =>
+      scenario.print("watch.workshopsessions", {
+        type: "ADDED",
+        object: { ...session.object, metadata: { ...session.object.metadata, name } },
+      })
+    const last = () => stream(app).at(-1)
+    assert.equal(last(), "16:56:25  WorkshopAllocation solo-io-w05-7ctf  deleted")
+
+    app.press("tab")
+    app.press("tab")
+    app.press("up")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted")
+    create("solo-io-w05-new1")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted", "the view stays put")
+
+    app.press("end")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-new1  created")
+    create("solo-io-w05-new2")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-new2  created", "the newest is in view again")
+
+    // The wheel scrolls back too, and `k` and `j` scroll as the arrows do.
+    const top = app.find("Activity")
+    assert.ok(top)
+    app.wheel(10, top.y + 2, "up")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted")
+    app.press("j")
+    assert.equal(last(), "16:56:25  WorkshopAllocation solo-io-w05-7ctf  deleted")
+    app.press("k")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted")
+  })
+
+  test("keeps the entries in view while scrolled back as the oldest are dropped", async () => {
+    const { app, scenario, store, quietly } = await open("session-lifecycle")
+    const session = scenario.documents.find((document) => document.watch === "watch.workshopsessions")?.value
+    assert.ok(session)
+    const create = (count: number, from: number) => {
+      for (let at = from; at < from + count; at++) {
+        const name = `solo-io-w05-${String(at).padStart(5, "0")}`
+        scenario.print("watch.workshopsessions", {
+          type: "ADDED",
+          object: { ...session.object, metadata: { ...session.object.metadata, name } },
+        })
+      }
+    }
+    // The summary line and 28 more entries, scrolled back three rows from the end.
+    create(28, 0)
+    app.press("tab")
+    app.press("tab")
+    app.press("up")
+    app.press("up")
+    app.press("up")
+    const shown = stream(app)
+    assert.equal(shown.at(-1), "16:56:25  WorkshopSession solo-io-w05-00024  created")
+
+    // 10,004 entries in all: the oldest four are dropped.
+    quietly(() => create(9975, 28))
+    assert.equal(store.stream()[0]?.seq, 4)
+    assert.deepEqual(stream(app), shown)
   })
 
   test("joins the Tab cycle after the details pane, before it goes round to the strip", async () => {
