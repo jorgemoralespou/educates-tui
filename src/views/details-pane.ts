@@ -45,7 +45,7 @@ const BODY = "details-body"
 export const NONE = "–"
 
 /** One field of a Status: its label, and its value, which a copy takes whole. */
-export interface Field {
+export interface StatusField {
   label: string
   /** One or more lines. */
   value: string
@@ -92,7 +92,7 @@ export interface DetailsPane {
   /** Whether the details pane has the focus: its Status, its Events or its YAML. */
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
-  field(): Field | null
+  field(): StatusField | null
 }
 
 /** A count of sessions by phase on one line, or "none". */
@@ -108,12 +108,12 @@ function shown(value: string | number | undefined) {
   return value === undefined || value === "" ? NONE : String(value)
 }
 
-function phaseField(theme: Theme, details: { phase: string | undefined; group: PhaseGroup }): Field {
+function phaseField(theme: Theme, details: { phase: string | undefined; group: PhaseGroup }): StatusField {
   return { label: "Phase", value: shown(details.phase), style: phaseStyle(theme, details.group) }
 }
 
 /** A condition's field: its status and reason, its message, and when its status last changed. */
-function conditionField(theme: Theme, condition: InstallerCondition): Field {
+function conditionField(theme: Theme, condition: InstallerCondition): StatusField {
   const lines = [[condition.status ?? NONE, condition.reason].filter((part) => part !== undefined).join(" · ")]
   if (condition.message !== undefined && condition.message !== "") {
     lines.push(condition.message)
@@ -128,8 +128,13 @@ function conditionField(theme: Theme, condition: InstallerCondition): Field {
  * An installer resource's section: its kind as the heading, with its phase, then `own` fields,
  * its conditions and the fields `after`; only the heading, with "–", when the cluster holds none.
  */
-function installerFields(theme: Theme, resource: InstallerStatus, own: Field[], after: Field[] = []): Field[] {
-  const heading: Field = {
+function installerFields(
+  theme: Theme,
+  resource: InstallerStatus,
+  own: StatusField[],
+  after: StatusField[] = [],
+): StatusField[] {
+  const heading: StatusField = {
     label: resource.kind,
     value: shown(resource.phase),
     style: phaseStyle(theme, resource.group),
@@ -142,7 +147,7 @@ function installerFields(theme: Theme, resource: InstallerStatus, own: Field[], 
 }
 
 /** The strip's Status fields: a section for each installer resource. */
-function healthFields(theme: Theme, health: Health): Field[] {
+function healthFields(theme: Theme, health: Health): StatusField[] {
   const [config, ...components] = health.resources
   const charts = health.charts.map(({ chart, version }) => `${chart} ${version}`).join("\n")
   const fields = config
@@ -161,7 +166,7 @@ function healthFields(theme: Theme, health: Health): Field[] {
   return fields
 }
 
-function messageField(details: { message: string | undefined }): Field {
+function messageField(details: { message: string | undefined }): StatusField {
   return { label: "Message", value: shown(details.message) }
 }
 
@@ -169,7 +174,11 @@ function messageField(details: { message: string | undefined }): Field {
  * A portal's admin password, which the Status never shows: a fixed mask and the key that copies
  * it from the Secret the portal names.
  */
-function adminPasswordField(portal: string, namespace: string | undefined, secret: string | undefined): Field {
+function adminPasswordField(
+  portal: string,
+  namespace: string | undefined,
+  secret: string | undefined,
+): StatusField {
   if (namespace === undefined || secret === undefined) {
     return { label: "Admin password", value: NONE }
   }
@@ -185,7 +194,7 @@ function names(values: readonly string[]) {
  * The Status fields of a node, by its kind. Each case reads the details it narrows to one kind:
  * natively, only a single kind's case narrows the union.
  */
-function statusFields(theme: Theme, details: NodeDetails): Field[] {
+function statusFields(theme: Theme, details: NodeDetails): StatusField[] {
   switch (details.kind) {
     case "TrainingPortal":
       return [
@@ -211,7 +220,7 @@ function statusFields(theme: Theme, details: NodeDetails): Field[] {
       ]
     case "WorkshopSession": {
       const allocation = details.allocation
-      const fields: Field[] = [
+      const fields: StatusField[] = [
         phaseField(theme, details),
         messageField(details),
         { label: "URL", value: shown(details.url) },
@@ -244,7 +253,7 @@ function statusFields(theme: Theme, details: NodeDetails): Field[] {
 }
 
 /** The rows the fields take at `columns` wide, each value wrapped beside its label. */
-function layOut(fields: readonly Field[], columns: number) {
+function layOut(fields: readonly StatusField[], columns: number) {
   const labels = Math.max(0, ...fields.map((field) => field.label.length)) + 2
   const width = Math.max(1, columns - labels)
   const rows: Row[] = []
@@ -278,7 +287,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   /** The node drawn last: another one starts at its first field, scrolled to the top. */
   let shownNode = ""
   /** The fields drawn last, and the index of the highlighted one. */
-  let fields: Field[] = []
+  let fields: StatusField[] = []
   let highlighted = 0
   /** Whether the next draw scrolls the highlighted field into view: after it moved. */
   let reveal = false
@@ -302,7 +311,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   }
 
   /** Draws the Status of `shownFields`, or a hint when the node has none. */
-  function drawStatus(frame: Frame, area: Rect, shownFields: Field[] | null) {
+  function drawStatus(frame: Frame, area: Rect, shownFields: StatusField[] | null) {
     const muted = frame.theme.muted
     fields = shownFields ?? []
     highlighted = Math.max(0, Math.min(highlighted, fields.length - 1))
