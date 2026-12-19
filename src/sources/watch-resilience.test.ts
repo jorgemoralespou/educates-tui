@@ -57,18 +57,17 @@ async function healthy() {
 }
 
 /**
- * Plays `no-educates-install` on a mocked clock: the server doesn't have the EducatesClusterConfig
- * resource type, and the other kinds' lists hang.
+ * Plays `no-educates-install` on a mocked clock, on a server that has none of the Educates
+ * resource types.
  */
 async function withoutEducates() {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
   const runner = createFakeRunner()
   const scenario = playScenario(runner, "no-educates-install")
   const list = scenario.line(["get", CLUSTER_CONFIGS, "-o", "json"])
-  const missing = notInstalled(CLUSTER_CONFIGS)
-  runner.on(list).fails(missing.stderr, missing.code)
-  for (const resource of RESOURCES.slice(0, 3)) {
-    runner.on(scenario.line(["get", resource, "-o", "json"])).hangs()
+  for (const resource of RESOURCES) {
+    const missing = notInstalled(resource)
+    runner.on(scenario.line(["get", resource, "-o", "json"])).fails(missing.stderr, missing.code)
   }
   const store = createStore()
   startSources({ runner, context: scenario.context, store })
@@ -251,5 +250,29 @@ describe("the watches", () => {
       assert.equal(lists(), tries)
       assert.deepEqual(stateOf(store, "EducatesClusterConfig"), { state: "not-installed" })
     }
+  })
+
+  test("a context has no Educates 4 install while the server doesn't have EducatesClusterConfig", async () => {
+    const { store } = await withoutEducates()
+    assert.equal(store.install(), "not-installed")
+  })
+
+  test("an install that appears later fills the tree, with no restart", async () => {
+    const { runner, store } = await withoutEducates()
+    assert.deepEqual(store.tree(), { portals: [] })
+
+    playScenario(runner, "healthy-install")
+    await tick(30_000)
+    assert.equal(store.install(), "installed")
+    assert.deepEqual(new Set(Object.values(states(store))), new Set(["live"]))
+    assert.deepEqual(
+      store.tree().portals.map((portal) => `${portal.name} ${portal.environments.length}`),
+      ["solo-io 11"],
+    )
+  })
+
+  test("whether a context has an Educates 4 install is unknown until EducatesClusterConfig's list is in", async () => {
+    const { store } = await unreachable()
+    assert.equal(store.install(), "unknown")
   })
 })

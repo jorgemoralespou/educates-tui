@@ -82,6 +82,12 @@ export interface Store {
   applyWatchState(kind: Kind, state: WatchState): void
   /** Each watch's state, in the order the watches first reported one. */
   watches(): readonly WatchStatus[]
+  /**
+   * Whether the context has an Educates 4 install, which it has when the server has the
+   * EducatesClusterConfig resource type: unknown until that kind's list is in or its watch says
+   * the type is not installed.
+   */
+  install(): "installed" | "not-installed" | "unknown"
   /** The tree of portals, environments and sessions. */
   tree(): Tree
   /**
@@ -242,6 +248,12 @@ export function createStore(): Store {
       listener([])
     },
     watches: () => [...watchStates].map(([kind, state]) => ({ kind, state })),
+    install: () => {
+      if (watchStates.get("EducatesClusterConfig")?.state === "not-installed") {
+        return "not-installed"
+      }
+      return held.has("EducatesClusterConfig") ? "installed" : "unknown"
+    },
     tree,
     listen: (next) => {
       listener = next
