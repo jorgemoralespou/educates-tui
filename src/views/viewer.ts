@@ -217,12 +217,18 @@ export function createViewer(options: ViewerOptions): AppOptions {
   /** The kube context in view. */
   let context = options.context
   const platform = options.platform ?? process.platform
-  // A context switch makes the views and the actions anew, each as it starts.
-  let tree = createPortalTree(options.store)
-  let pods = createPodsTab({ runner: options.runner, context, redraw: options.redraw })
-  let details = createDetailsPane(options.store, pods)
-  let stream = createStreamPane(options.store)
-  let actions = createLocalActions({ runner: options.runner, context, platform })
+  /** The views and the actions on the context `on`, each as it starts: a context switch makes them anew. */
+  function viewsOn(on: string) {
+    const pods = createPodsTab({ runner: options.runner, context: on, redraw: options.redraw })
+    return {
+      tree: createPortalTree(options.store),
+      pods,
+      details: createDetailsPane(options.store, pods),
+      stream: createStreamPane(options.store),
+      actions: createLocalActions({ runner: options.runner, context: on, platform }),
+    }
+  }
+  let views = viewsOn(context)
   let picker: Picker = { open: false, contexts: undefined, error: "", highlighted: "" }
   /** How many times the picker has read the contexts: only the newest read fills it. */
   let reads = 0
@@ -234,7 +240,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   /** The id of the node the details pane shows: the strip's, or the one selected in the tree. */
   function selectedNode() {
-    return stripSelected ? HEALTH : tree.selected()
+    return stripSelected ? HEALTH : views.tree.selected()
   }
 
   /**
@@ -242,11 +248,11 @@ export function createViewer(options: ViewerOptions): AppOptions {
    * that can't start says nothing more: the error may name what it was given.
    */
   function report(done: Promise<string>) {
-    const started = actions
+    const started = views.actions
     void done
       .catch(() => "Couldn't start the command.")
       .then((said) => {
-        if (actions === started) {
+        if (views.actions === started) {
           message = said
           options.redraw()
         }
@@ -280,28 +286,28 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (url === undefined || url === "") {
       say(NO_URL)
     } else {
-      report(actions.open(url))
+      report(views.actions.open(url))
     }
   }
 
   /** Copies the highlighted field of the Status while it has the focus, or the selected node's name. */
   function copy() {
     // The details pane's scope is its Status's: the Events, Pods and YAML tabs have their own.
-    const field = focusedScope() === DETAILS ? details.field() : null
+    const field = focusedScope() === DETAILS ? views.details.field() : null
     if (field) {
       if (field.adminSecret) {
-        report(actions.copyAdminPassword(field.adminSecret))
+        report(views.actions.copyAdminPassword(field.adminSecret))
       } else if (field.value === NONE) {
         say(NOTHING_TO_COPY)
       } else {
-        report(actions.copy(field.value, field.label))
+        report(views.actions.copy(field.value, field.label))
       }
       return
     }
     // A root and the strip have no name to copy.
     const parts = splitNodeId(selectedNode())
     if (parts) {
-      report(actions.copy(parts.name, parts.name))
+      report(views.actions.copy(parts.name, parts.name))
     } else {
       say(NOTHING_TO_COPY)
     }
@@ -334,15 +340,11 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     // The Pods tab's watches stop as the sources' do, before any starts on `next`.
-    pods.end()
+    views.pods.end()
     // So does every other command on the one in view: a Secret read for a copy, the clipboard, an open.
     options.runner.stopAll()
     context = next
-    tree = createPortalTree(options.store)
-    pods = createPodsTab({ runner: options.runner, context, redraw: options.redraw })
-    details = createDetailsPane(options.store, pods)
-    stream = createStreamPane(options.store)
-    actions = createLocalActions({ runner: options.runner, context, platform })
+    views = viewsOn(context)
     stripSelected = false
     options.sources?.switchTo(next)
   }
@@ -368,30 +370,30 @@ export function createViewer(options: ViewerOptions): AppOptions {
   function act(action: string | null, key: Key): boolean {
     const move = action === null ? undefined : MOVES.get(action)
     if (move) {
-      return tree.move(key, move)
+      return views.tree.move(key, move)
     }
     const eventMove = action === null ? undefined : EVENT_MOVES.get(action)
     if (eventMove) {
-      return details.moveEvent(key, eventMove)
+      return views.details.moveEvent(key, eventMove)
     }
     const podMove = action === null ? undefined : POD_MOVES.get(action)
     if (podMove) {
-      return pods.move(key, podMove)
+      return views.pods.move(key, podMove)
     }
     const fieldMove = action === null ? undefined : FIELD_MOVES.get(action)
     if (fieldMove) {
-      return details.move(fieldMove)
+      return views.details.move(fieldMove)
     }
     const scroll = action === null ? undefined : SCROLLS.get(action)
     if (scroll) {
-      return details.scroll(scroll)
+      return views.details.scroll(scroll)
     }
     const streamScroll = action === null ? undefined : STREAM_SCROLLS.get(action)
     if (streamScroll) {
-      return stream.scroll(streamScroll)
+      return views.stream.scroll(streamScroll)
     }
     if (action === "status" || action === "events" || action === "pods" || action === "yaml") {
-      return details.open(action)
+      return views.details.open(action)
     }
     if (action === "open") {
       open()
@@ -406,16 +408,16 @@ export function createViewer(options: ViewerOptions): AppOptions {
       if (streamMode === "hidden") {
         streamMode = "shown"
       }
-      stream.openFilter()
+      views.stream.openFilter()
     } else if (action === "follow") {
-      stream.toggleFollow()
+      views.stream.toggleFollow()
     } else if (action === "contexts") {
       openPicker()
     } else if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
       // A watch waiting to try again would start once more after the runner stopped it.
-      pods.end()
+      views.pods.end()
       options.sources?.stop()
       options.runner.stopAll()
       options.quit()
@@ -428,21 +430,21 @@ export function createViewer(options: ViewerOptions): AppOptions {
   /** The scope of the focused pane's keys, if a pane has the focus. Only a pane drawn can have it. */
   function focusedScope() {
     if (streamMode !== "maximized") {
-      if (tree.focused()) {
+      if (views.tree.focused()) {
         return TREE
       }
-      if (pods.focused()) {
+      if (views.pods.focused()) {
         return PODS
       }
-      if (details.focused()) {
-        const tab = details.tab()
+      if (views.details.focused()) {
+        const tab = views.details.tab()
         return tab === "yaml" ? YAML : tab === "events" ? EVENTS : DETAILS
       }
     }
-    if (streamMode !== "hidden" && stream.typing()) {
+    if (streamMode !== "hidden" && views.stream.typing()) {
       return FILTER
     }
-    return streamMode !== "hidden" && stream.focused() ? STREAM : undefined
+    return streamMode !== "hidden" && views.stream.focused() ? STREAM : undefined
   }
 
   function drawFullHelp(frame: Frame) {
@@ -544,23 +546,23 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
     if (!explorer) {
       // The details pane isn't drawn, so its Pods tab has nothing to watch for.
-      pods.stop()
+      views.pods.stop()
     } else if (options.store.install() === "not-installed") {
       // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
-      tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
-      pods.stop()
+      views.tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
+      views.pods.stop()
     } else {
       const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
       if (treePane && detailsPane) {
-        tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
-        if (tree.focused()) {
+        views.tree.draw(frame, drawBox(frame.cells, treePane, { title: "Explorer", style: muted }))
+        if (views.tree.focused()) {
           stripSelected = false
         }
-        details.draw(frame, detailsPane, selectedNode())
+        views.details.draw(frame, detailsPane, selectedNode())
       }
     }
     if (streamPane) {
-      stream.draw(frame, streamPane, streamMode === "maximized", selectedNode())
+      views.stream.draw(frame, streamPane, streamMode === "maximized", selectedNode())
     }
     const helpRect = { ...help, x: help.x + 1, columns: help.columns - 2 }
     if (message !== "") {
