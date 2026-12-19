@@ -35,6 +35,11 @@ export interface KubeObject {
     workshops?: { name?: string }[]
     /** A session's id, which names its namespace, or the user an allocation gives a session to. */
     session?: { id?: string; user?: string }
+    /** A workshop's title, difficulty, duration and URL. */
+    title?: string
+    difficulty?: string
+    duration?: string
+    url?: string
   }
   status?: {
     educates?: {

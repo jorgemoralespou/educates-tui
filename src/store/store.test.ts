@@ -276,6 +276,37 @@ describe("the store's tree", () => {
     )
   })
 
+  test("holds every workshop, sorted by name, with its title, as the watch changes them", async () => {
+    const { scenario, store } = await watching("healthy-install")
+    const workshops = () => store.tree().workshops.map((workshop) => [workshop.id, workshop.title])
+    assert.deepEqual(workshops(), [
+      ["Workshop/lab-a01-kagent-getting-started", "Getting Started with kagent"],
+      ["Workshop/lab-a01-llm-consumption", "Program agentgateway for LLM Consumption"],
+      ["Workshop/lab-a02-operations-agent", "Operate the Cluster with an Agent"],
+      ["Workshop/lab-a03-agent-skills", "Build AI Agents with Agent Skills"],
+      ["Workshop/lab-a04-llm-guardrails", "Apply LLM Guardrails with agentgateway"],
+      ["Workshop/lab-b01-federate-mcp", "Federate MCP Servers with agentgateway"],
+      ["Workshop/lab-b01-kmcp-servers", "Build, Run and Deploy MCP Servers with kmcp"],
+      ["Workshop/lab-b02-agent-mcp-tools", "Give Agents Custom MCP Tools"],
+      ["Workshop/lab-b03-mcp-oauth", "Secure Your MCP Servers with OAuth"],
+      ["Workshop/lab-c01-agents-over-a2a", "Talk to Agents over A2A"],
+      ["Workshop/lab-c02-delegate-from-a-coding-agent", "Delegate to kagent from Your Coding Agent"],
+    ])
+
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshops")?.value
+    assert.ok(recorded)
+    scenario.print("watch.workshops", {
+      type: "ADDED",
+      object: { ...recorded.object, metadata: { ...recorded.object.metadata, name: "intro" }, spec: {} },
+    })
+    scenario.print("watch.workshops", { type: "DELETED", object: recorded.object })
+    assert.deepEqual(workshops().slice(0, 2), [
+      ["Workshop/intro", undefined],
+      ["Workshop/lab-a01-llm-consumption", "Program agentgateway for LLM Consumption"],
+    ])
+    assert.equal(workshops().length, 11)
+  })
+
   test("follows the watches: a session joins the environment its label names, then goes", async () => {
     const { scenario, store } = await watching("session-lifecycle")
     const sessionsOf = (name: string) =>

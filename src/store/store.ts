@@ -39,9 +39,21 @@ export interface PortalNode {
   environments: EnvironmentNode[]
 }
 
-/** The explorer's tree: the Portals root's portals, sorted by name at every level. */
+/** A workshop in the tree. */
+export interface WorkshopNode {
+  id: string
+  name: string
+  /** Its `spec.title`. */
+  title?: string
+}
+
+/**
+ * The explorer's tree: the Portals root's portals and the Workshops root's workshops, sorted by
+ * name at every level.
+ */
 export interface Tree {
   portals: PortalNode[]
+  workshops: WorkshopNode[]
 }
 
 /** How many of a node's sessions are in one phase: none for a session with no phase yet. */
@@ -340,7 +352,14 @@ export function createStore(): Store {
           .sort(byName),
       }
     })
-    return { portals: portals.sort(byName) }
+    const workshops = objectsOf("Workshop").map(
+      (workshop): WorkshopNode => ({
+        id: idOf("Workshop", nameOf(workshop)),
+        name: nameOf(workshop),
+        title: workshop.spec?.title,
+      }),
+    )
+    return { portals: portals.sort(byName), workshops: workshops.sort(byName) }
   }
 
   function portalDetails(portal: KubeObject): PortalDetails {
