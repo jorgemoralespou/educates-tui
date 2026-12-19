@@ -68,8 +68,11 @@ export interface Watches {
   stop(): void
 }
 
-/** kubectl's error, on one line: the last line of its stderr, where it says what went wrong. */
-function errorOf(exit: ProcessExit) {
+/**
+ * kubectl's error, on one line: the last line of its stderr, where it says what went wrong after
+ * the lines it logs as it retries.
+ */
+function lastErrorLine(exit: ProcessExit) {
   if (exit.notFound) {
     return "kubectl is not on the PATH"
   }
@@ -127,7 +130,7 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
       }
       failures++
       const wait = Math.min(FIRST_RETRY * 2 ** (failures - 1), LONGEST_RETRY)
-      sink.state({ state: "retrying", error: errorOf(exit), nextAttempt: Date.now() + wait })
+      sink.state({ state: "retrying", error: lastErrorLine(exit), nextAttempt: Date.now() + wait })
       retry(wait)
     }
 

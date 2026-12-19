@@ -44,8 +44,8 @@ function failure(message: string, code = 1): Launch {
   return { kind: "exit", code, stdout: "", stderr: `educates-tui: ${message}\n` }
 }
 
-/** kubectl's error message on one line. */
-function errorOf(stderr: string) {
+/** kubectl's whole error message, its lines joined into one. */
+function joinedLines(stderr: string) {
   return stderr.trim().replace(/\s*\n\s*/g, " ")
 }
 
@@ -64,7 +64,7 @@ export async function listContexts(runner: ProcessRunner): Promise<ContextList> 
     return { contexts: [], error: KUBECTL_MISSING }
   }
   if (listed.code !== 0) {
-    return { contexts: [], error: `kubectl can't list the contexts (${errorOf(listed.stderr)}).` }
+    return { contexts: [], error: `kubectl can't list the contexts (${joinedLines(listed.stderr)}).` }
   }
   return { contexts: listed.stdout.split("\n").map((name) => name.trim()).filter((name) => name !== ""), error: "" }
 }
@@ -86,7 +86,7 @@ export async function launch(argv: readonly string[], runner: ProcessRunner): Pr
     }
     if (current.code !== 0) {
       return failure(
-        `kubectl can't give the current context (${errorOf(current.stderr)}). Pass --context <name>.`,
+        `kubectl can't give the current context (${joinedLines(current.stderr)}). Pass --context <name>.`,
       )
     }
     context = current.stdout.trim()
