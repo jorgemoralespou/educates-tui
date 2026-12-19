@@ -270,6 +270,25 @@ describe("the store's Warning Events", () => {
     assert.equal(events().length, 5)
   })
 
+  test("count an Event made through events.k8s.io by its series, at the time the series last saw it", async () => {
+    const { scenario, base, events } = await watching()
+    const made = warning(base, { name: "scheduler.1", namespace: "solo-io-w05", about: REGISTRY, reason: "FailedScheduling" })
+    const { count: _count, ...object } = made.object
+    // Such an Event has no count and no timestamps of its own, and its times are to the microsecond.
+    const scheduled = { ...object, firstTimestamp: null, lastTimestamp: null, eventTime: "2026-12-19T16:58:23.123456Z" }
+    scenario.print(WATCH, { type: "ADDED", object: scheduled })
+    const series = { count: 4, lastObservedTime: "2026-12-19T16:59:00.654321Z" }
+    const metadata = { ...scheduled.metadata, resourceVersion: "scheduler.1-2" }
+    scenario.print(WATCH, { type: "MODIFIED", object: { ...scheduled, metadata, series } })
+    assert.deepEqual(
+      events().map((entry) => [entry.time, line(entry)]),
+      [
+        [Date.parse("2026-12-19T16:58:23.123Z"), `Pod registry-5c8d FailedScheduling: ${PROBE}`],
+        [Date.parse("2026-12-19T16:59:00.654Z"), `Pod registry-5c8d FailedScheduling ×4: ${PROBE}`],
+      ],
+    )
+  })
+
   test("list a node's Events newest first", async () => {
     const { store, attributed } = await watching()
     const about = REGISTRY
