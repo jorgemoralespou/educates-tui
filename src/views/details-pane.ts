@@ -61,7 +61,7 @@ export interface StatusField {
  * One row of the Status as drawn: a field's label on its first row, and a line of its value. An
  * empty row before a heading belongs to no field, which its index of -1 says.
  */
-interface Row {
+interface StatusRow {
   field: number
   label: string
   line: string
@@ -256,7 +256,7 @@ function statusFields(theme: Theme, details: NodeDetails): StatusField[] {
 function layOut(fields: readonly StatusField[], columns: number) {
   const labels = Math.max(0, ...fields.map((field) => field.label.length)) + 2
   const width = Math.max(1, columns - labels)
-  const rows: Row[] = []
+  const rows: StatusRow[] = []
   fields.forEach((field, at) => {
     if (field.heading && rows.length > 0) {
       rows.push({ field: -1, label: "", line: "", first: false })
@@ -293,7 +293,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   let reveal = false
 
   /** Scrolls so that every row of the highlighted field is in view, or its first when it's taller. */
-  function revealHighlighted(rows: readonly Row[], height: number) {
+  function revealHighlighted(rows: readonly StatusRow[], height: number) {
     const first = rows.findIndex((row) => row.field === highlighted)
     let last = first
     while (rows[last + 1]?.field === highlighted) {
