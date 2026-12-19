@@ -486,7 +486,7 @@ describe("the store's details", () => {
     }
     const sessionsOf = (id: string) => {
       const details = store.details(id)
-      return details?.kind === "WorkshopSession" ? null : details?.sessions
+      return details?.kind === "TrainingPortal" || details?.kind === "WorkshopEnvironment" ? details.sessions : null
     }
     assert.deepEqual(sessionsOf("WorkshopEnvironment/solo-io-w05"), [
       { phase: "Available", count: 1 },
@@ -514,6 +514,75 @@ describe("the store's details", () => {
       { phase: "Unknown", count: 1 },
       { phase: undefined, count: 1 },
     ])
+  })
+
+  test("give a workshop's title, difficulty, duration, URL, the portals listing it and the environments running it", async () => {
+    const { scenario, store } = await watching("throwaway-environments")
+    assert.deepEqual(store.details("Workshop/lab-a01-llm-consumption"), {
+      kind: "Workshop",
+      name: "lab-a01-llm-consumption",
+      title: "Program agentgateway for LLM Consumption",
+      difficulty: "beginner",
+      duration: "30m",
+      url: undefined,
+      portals: ["solo-io"],
+      environments: ["solo-io-w01"],
+    })
+
+    // The orphan environment runs it too; a second portal lists it, and no recorded workshop has a URL.
+    scenario.release()
+    const portal = scenario.documents.find((document) => document.watch === "watch.trainingportals")?.value
+    const workshop = scenario.documents.find(
+      (document) => document.value.object.metadata.name === "lab-a01-llm-consumption",
+    )?.value
+    assert.ok(portal && workshop)
+    scenario.print("watch.trainingportals", {
+      type: "ADDED",
+      object: {
+        ...portal.object,
+        metadata: { ...portal.object.metadata, name: "acme" },
+        spec: { ...portal.object.spec, workshops: [{ name: "lab-b01-federate-mcp" }, { name: "lab-a01-llm-consumption" }] },
+      },
+    })
+    const url = "https://github.com/educates/lab-a01-llm-consumption"
+    scenario.print("watch.workshops", {
+      type: "MODIFIED",
+      object: {
+        ...workshop.object,
+        metadata: { ...workshop.object.metadata, resourceVersion: "1" },
+        spec: { ...workshop.object.spec, url },
+      },
+    })
+    assert.deepEqual(store.details("Workshop/lab-a01-llm-consumption"), {
+      kind: "Workshop",
+      name: "lab-a01-llm-consumption",
+      title: "Program agentgateway for LLM Consumption",
+      difficulty: "beginner",
+      duration: "30m",
+      url,
+      portals: ["acme", "solo-io"],
+      environments: ["educates-tui-fixture-orphan", "solo-io-w01"],
+    })
+  })
+
+  test("give a workshop no portal lists and no environment runs, with neither", async () => {
+    const { scenario, store } = await watching("healthy-install")
+    const recorded = scenario.documents.find((document) => document.watch === "watch.workshops")?.value
+    assert.ok(recorded)
+    scenario.print("watch.workshops", {
+      type: "ADDED",
+      object: { ...recorded.object, metadata: { ...recorded.object.metadata, name: "intro" }, spec: {} },
+    })
+    assert.deepEqual(store.details("Workshop/intro"), {
+      kind: "Workshop",
+      name: "intro",
+      title: undefined,
+      difficulty: undefined,
+      duration: undefined,
+      url: undefined,
+      portals: [],
+      environments: [],
+    })
   })
 
   test("are null for a node the store doesn't hold", async () => {

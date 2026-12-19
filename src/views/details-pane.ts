@@ -82,8 +82,24 @@ function phaseField(theme: Theme, details: { phase: string | undefined; group: P
   return { label: "Phase", value: shown(details.phase), style: phaseStyle(theme, details.group) }
 }
 
+/** A list of names, one a line, or "–" when there are none. */
+function names(values: readonly string[]) {
+  return values.length > 0 ? values.join("\n") : NONE
+}
+
 /** The Status fields of a node, by its kind. */
 function statusFields(theme: Theme, details: Details): Field[] {
+  if (details.kind === "Workshop") {
+    // A workshop has no phase and no message.
+    return [
+      { label: "Title", value: shown(details.title) },
+      { label: "Difficulty", value: shown(details.difficulty) },
+      { label: "Duration", value: shown(details.duration) },
+      { label: "URL", value: shown(details.url) },
+      { label: "Portals", value: names(details.portals) },
+      { label: "Environments", value: names(details.environments) },
+    ]
+  }
   const phase = phaseField(theme, details)
   const message = { label: "Message", value: shown(details.message) }
   switch (details.kind) {
@@ -93,7 +109,7 @@ function statusFields(theme: Theme, details: Details): Field[] {
         message,
         { label: "URL", value: shown(details.url) },
         { label: "Namespace", value: shown(details.namespace) },
-        { label: "Workshops", value: details.workshops.length > 0 ? details.workshops.join("\n") : NONE },
+        { label: "Workshops", value: names(details.workshops) },
         { label: "Environments", value: String(details.environments) },
         { label: "Sessions", value: sessionCounts(details.sessions) },
       ]
@@ -193,7 +209,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       revealHighlighted(rows, area.rows)
       reveal = false
     }
-    const hint = "Select a portal, an environment or a session to see its status."
+    const hint = "Select a portal, an environment, a session or a workshop to see its status."
     ScrollArea.Root(
       frame,
       {
@@ -217,7 +233,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
           hasFocus = viewport.focused
           const { x, y } = viewport.rect
           if (!details) {
-            text(frame, x, y, hint, muted, viewport.rect)
+            wrap(hint, viewport.rect.columns).forEach((line, row) => text(frame, x, y + row, line, muted, viewport.rect))
             return
           }
           const first = viewport.api.offset()

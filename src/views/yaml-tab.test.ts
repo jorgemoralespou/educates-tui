@@ -185,7 +185,7 @@ describe("the YAML tab", () => {
     app.press("4")
     const tabRow = (app.screen()[2] ?? "").slice(detailsColumn(app))
     assert.match(tabRow, /^│\s+Status\s+│$/, "the root's only tab is the Status")
-    assert.equal(tabRows(app)[0], "Select a portal, an environment or a session to see its status.")
+    assert.equal(tabRows(app)[0], "Select a portal, an environment, a session or a workshop to see its")
     app.press("j")
     assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
   })

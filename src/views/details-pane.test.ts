@@ -121,9 +121,14 @@ describe("the details pane", () => {
     assert.equal(app.cell(phase.x, phase.y).fg, 2, "the phase is drawn in its group's colour")
   })
 
-  test("asks for a portal, an environment or a session while the root is selected", async () => {
+  test("asks for a portal, an environment, a session or a workshop while a root is selected", async () => {
     const { app } = await open("healthy-install")
-    assert.equal(pane(app)[2], "Select a portal, an environment or a session to see its status.")
+    const hint = "Select a portal, an environment, a session or a workshop to see its status."
+    // It wraps at the pane's edge.
+    assert.deepEqual(pane(app).slice(2, 5), ["Select a portal, an environment, a session or a workshop to see its", "status.", ""])
+    app.press("end")
+    assert.equal(title(app), "Details", "the Workshops root is selected")
+    assert.equal(pane(app).slice(2, 4).join(" "), hint)
   })
 
   test("shows an environment's phase, message, workshop, portal, namespace, capacity, reserved and sessions", async () => {
@@ -166,6 +171,25 @@ describe("the details pane", () => {
       "Age 5m",
       "Allocation Allocated",
       "User solo-io_chpfjccstdud4d7xf376mlfzde",
+      "",
+    ])
+  })
+
+  test("shows a workshop's title, difficulty, duration, URL, the portals listing it and the environments running it", async () => {
+    const { app, scenario } = await open("throwaway-environments", { columns: 120, rows: 40 })
+    scenario.release()
+    for (const key of ["end", "l", "j", "j"]) {
+      app.press(key)
+    }
+    assert.equal(title(app), "Workshop lab-a01-llm-consumption")
+    assert.deepEqual(pane(app).slice(2, 10), [
+      "Title Program agentgateway for LLM Consumption",
+      "Difficulty beginner",
+      "Duration 30m",
+      "URL –",
+      "Portals solo-io",
+      "Environments educates-tui-fixture-orphan",
+      "solo-io-w01",
       "",
     ])
   })
