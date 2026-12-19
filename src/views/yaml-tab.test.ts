@@ -169,6 +169,16 @@ describe("the YAML tab", () => {
     assert.deepEqual(load(rows.join("\n")), withoutManagedFields(recorded))
   })
 
+  test("shows a workshop whole", async () => {
+    // Its last-applied annotation is about 2,500 columns on one line.
+    const { app } = await open("healthy-install", { columns: 4400, rows: 200 })
+    for (const key of ["end", "l", "j", "4"]) {
+      app.press(key)
+    }
+    const expected = listed("healthy-install", "workshops", "lab-a01-kagent-getting-started")
+    assert.deepEqual(load(tabRows(app).join("\n")), expected)
+  })
+
   test("a click opens it, and 1 goes back to the Status", async () => {
     const { app } = await open("healthy-install")
     app.press("j")

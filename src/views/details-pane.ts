@@ -14,9 +14,15 @@ const TABS = [
   { value: "yaml", label: "YAML" },
 ]
 
-/** The tabs a node has: Pods and YAML only on portals, environments and sessions, which have details. */
+/**
+ * The tabs a node has: every tab on a portal, an environment or a session, Status and YAML on a
+ * workshop, which has no pods, and only Status on a node without details.
+ */
 function tabsOf(details: Details | null) {
-  return details ? TABS : TABS.filter((candidate) => candidate.value === "status")
+  if (!details) {
+    return TABS.filter((candidate) => candidate.value === "status")
+  }
+  return details.kind === "Workshop" ? TABS.filter((candidate) => candidate.value !== "pods") : TABS
 }
 
 /**
