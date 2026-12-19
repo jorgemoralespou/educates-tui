@@ -323,9 +323,10 @@ export interface Store {
   /** The activity stream since launch, or since the last reset, oldest first. */
   stream(): readonly StreamEntry[]
   /**
-   * Starts over for the context `context`, as a context switch does: every object, watch state
-   * and stream entry goes, and the next first lists are a baseline again, summed up in a line
-   * that names it. It tells the listener, which it keeps.
+   * Starts over for the context `context`, as a context switch does: every object, watch state,
+   * Warning Event and stream entry goes, and the next first lists are a baseline again, summed up
+   * in a line that names it after the Events still in that cluster. It tells the listener, which
+   * it keeps.
    */
   reset(context: string): void
   /**
@@ -1195,6 +1196,10 @@ export function createStore(launched = ""): Store {
       held.clear()
       watchStates.clear()
       failures.clear()
+      warnings.clear()
+      // The next context's summary line waits for its own first lists, its Events' included.
+      warningsSettled = false
+      summarized = false
       // The entries' places go on rising, so none is used twice.
       entries.length = 0
       listener([])
