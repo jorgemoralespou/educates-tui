@@ -9,6 +9,11 @@ import { createViewer } from "./viewer.ts"
 
 type TestApp = ReturnType<typeof createTestApp>
 
+/** The palette colours of the default theme's destructive, success and warning roles. */
+const RED = 1
+const GREEN = 2
+const YELLOW = 3
+
 /** 16:56:25 on the day the session was recorded, in the local time zone the stream shows. */
 const RECORDED = new Date(2026, 11, 19, 16, 56, 25).getTime()
 
@@ -79,6 +84,41 @@ describe("the stream pane", () => {
       "16:56:28  WorkshopSession solo-io-w05-7ctf  deleted",
       "16:56:28  WorkshopAllocation solo-io-w05-7ctf  deleted",
     ])
+  })
+
+  test("draws each entry in its phase group's colour, after its time in the muted style", async () => {
+    const { app, scenario } = await open("session-lifecycle", { columns: 120, rows: 40 })
+    scenario.release()
+    /** The colour of the cell `offset` columns into the first row that shows `text`, or "dim" when it's muted. */
+    const colour = (text: string, offset: number) => {
+      const at = app.find(text)
+      assert.ok(at, `the stream shows "${text}"`)
+      const cell = app.cell(at.x + offset, at.y)
+      return cell.dim ? "dim" : cell.fg
+    }
+    const plain = app.cell(0, app.screen().length - 1).fg
+    assert.equal(colour("16:56:25  Context", 0), "dim", "the time is muted")
+    assert.equal(colour("16:56:25  Context", 10), plain, "the summary line has no phase")
+    assert.equal(colour("solo-io-w05-7ctf  created", 0), "dim", "a session with no phase yet is unknown")
+    assert.equal(colour("solo-io-w05-7ctf  phase – → Allocating", 0), YELLOW)
+    assert.equal(colour("solo-io-w05-7ctf  phase Allocating → Allocated", 0), GREEN)
+    assert.equal(colour("solo-io-w05-7ctf  phase Pending → Allocated", 0), GREEN)
+    assert.equal(colour("solo-io-w05-7ctf  deleted", 0), plain, "what was deleted has no phase")
+    assert.equal(colour("solo-io-w05-7ctf  phase – → Allocating", 25), YELLOW, "the text is drawn in the colour too")
+  })
+
+  test("draws an installer entry in its condition's colour", async () => {
+    const { app, runner } = await open("healthy-install", { columns: 160, rows: 30 })
+    playScenario(runner, "installer-condition-flip").release()
+    const at = (text: string) => {
+      const found = app.find(text)
+      assert.ok(found, `the stream shows "${text}"`)
+      return app.cell(found.x, found.y).fg
+    }
+    assert.equal(at("LookupService cluster  phase Ready → Installing"), RED)
+    assert.equal(at("LookupService cluster  condition Ready True → False"), RED)
+    assert.equal(at("LookupService cluster  phase Installing → Ready"), GREEN)
+    assert.equal(at("LookupService cluster  condition Ready False → True"), GREEN)
   })
 
   test("joins the Tab cycle after the details pane, before it goes round to the strip", async () => {
