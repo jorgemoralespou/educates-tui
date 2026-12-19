@@ -156,13 +156,13 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
       if (stopped || exit.stopped) {
         return
       }
+      if (Date.now() - up >= STEADY) {
+        failures = 0
+      }
       if (exit.code === 0) {
         // kubectl ended the watch, as when the server closes it: start over with a fresh list.
         void attempt()
         return
-      }
-      if (Date.now() - up >= STEADY) {
-        failures = 0
       }
       failed(exit)
     }

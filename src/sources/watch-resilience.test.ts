@@ -183,6 +183,27 @@ describe("the watches", () => {
     assert.deepEqual(stateOf(store, "TrainingPortal"), { state: "live" })
   })
 
+  test("the backoff starts over once a watch has stayed up for a minute, though kubectl then ends it cleanly", async () => {
+    const { runner, scenario, store, watch } = await healthy()
+    const lost = recordedFailure("failing-watch", "watch.trainingportals")
+    for (let failure = 0; failure < 3; failure++) {
+      watch.fail(lost.stderr, lost.code)
+      await flush()
+      const state = stateOf(store, "TrainingPortal")
+      assert(state?.state === "retrying")
+      await tick(state.nextAttempt - Date.now())
+    }
+
+    // Up for a minute, then ended by the server, with the list after it failing.
+    await tick(60_000)
+    runner.on(scenario.line(["get", PORTALS, "-o", "json"])).fails(lost.stderr, lost.code)
+    watch.end()
+    await flush()
+    const state = stateOf(store, "TrainingPortal")
+    assert(state?.state === "retrying")
+    assert.equal(state.nextAttempt - Date.now(), 1000)
+  })
+
   test("a watch kubectl ends cleanly starts over at once with a fresh list, and isn't a failure", async () => {
     const { store, watch, lists } = await healthy()
     const lost = recordedFailure("failing-watch", "watch.trainingportals")
