@@ -49,6 +49,26 @@ function errorOf(stderr: string) {
   return stderr.trim().replace(/\s*\n\s*/g, " ")
 }
 
+/** The kubeconfig's contexts, or why kubectl can't list them. */
+export interface ContextList {
+  /** The contexts, in the kubeconfig's order: none when kubectl can't list them. */
+  contexts: string[]
+  /** Why kubectl can't list them, as a sentence, or "" when it can. */
+  error: string
+}
+
+/** Lists the kubeconfig's contexts with `kubectl config get-contexts -o name`. */
+export async function listContexts(runner: ProcessRunner): Promise<ContextList> {
+  const listed = await runToEnd(runner, "kubectl", ["config", "get-contexts", "-o", "name"])
+  if (listed.notFound) {
+    return { contexts: [], error: KUBECTL_MISSING }
+  }
+  if (listed.code !== 0) {
+    return { contexts: [], error: `kubectl can't list the contexts (${errorOf(listed.stderr)}).` }
+  }
+  return { contexts: listed.stdout.split("\n").map((name) => name.trim()).filter((name) => name !== ""), error: "" }
+}
+
 /** Reads the command line and resolves the context to view. */
 export async function launch(argv: readonly string[], runner: ProcessRunner): Promise<Launch> {
   const parsed = parse(argv)
@@ -71,14 +91,10 @@ export async function launch(argv: readonly string[], runner: ProcessRunner): Pr
     }
     context = current.stdout.trim()
   }
-  const listed = await runToEnd(runner, "kubectl", ["config", "get-contexts", "-o", "name"])
-  if (listed.notFound) {
-    return failure(KUBECTL_MISSING)
+  const { contexts, error } = await listContexts(runner)
+  if (error !== "") {
+    return failure(error)
   }
-  if (listed.code !== 0) {
-    return failure(`kubectl can't list the contexts (${errorOf(listed.stderr)}).`)
-  }
-  const contexts = listed.stdout.split("\n").map((name) => name.trim()).filter((name) => name !== "")
   if (!contexts.includes(context)) {
     const known = contexts.length > 0 ? `Its contexts: ${contexts.join(", ")}.` : "It has no contexts."
     return failure(`the kubeconfig has no context named "${context}". ${known}`)
