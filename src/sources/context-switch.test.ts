@@ -97,7 +97,7 @@ describe("the sources' switch to another context", () => {
   })
 
   test("drop what an old watch prints after it was stopped", async () => {
-    const { runner, next } = twoContexts()
+    const { runner, old, next } = twoContexts()
     // kubectl can print what it had in its pipe after it was told to stop.
     const printers = new Map<string, (chunk: string) => void>()
     const capturing: ProcessRunner = {
@@ -115,12 +115,12 @@ describe("the sources' switch to another context", () => {
     const sources = startSources({ runner: capturing, context: "kind-educates", store })
     await flush()
     const environments = "workshopenvironments.training.educates.dev"
-    const late = printers.get(`kubectl --context kind-educates get ${environments} --watch --output-watch-events -o json`)
+    const late = printers.get(old.line(["get", environments, "--watch", "--output-watch-events", "-o", "json"]))
     assert.ok(late, "the environments' watch started on kind-educates")
 
     sources.switchTo("solo-01")
     await flush()
-    const orphan = next.documents.find((document) => document.value.object.metadata.name === "educates-tui-fixture-orphan")
+    const orphan = next.documents.find(({ value }) => value.object.metadata.name === "educates-tui-fixture-orphan")
     assert.ok(orphan, "throwaway-environments records the orphan environment")
     late(`${orphan.text}\n`)
     assert.deepEqual(store.tree().environmentsWithoutPortal, [])

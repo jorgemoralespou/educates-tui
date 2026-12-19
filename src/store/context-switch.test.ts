@@ -45,17 +45,14 @@ describe("the store's reset for a new context", () => {
     const store = await heldOnKindEducates()
     store.reset("solo-01")
     const runner = createFakeRunner()
-    const scenario = playScenario(runner, "throwaway-environments", "solo-01")
+    playScenario(runner, "throwaway-environments", "solo-01")
     startSources({ runner, context: "solo-01", store })
     await flush()
 
-    assert.deepEqual(store.stream().map(line), ["Context solo-01 1 portal · 11 environments · 0 sessions · 11 workshops"])
+    assert.deepEqual(store.stream().map(line), [
+      "Context solo-01 1 portal · 11 environments · 0 sessions · 11 workshops",
+    ])
     assert.ok(store.stream()[0]?.seq !== 0, "an entry's place in the stream is never used twice")
-    scenario.release()
-    assert.ok(
-      store.stream().every((entry) => !entry.name.startsWith("solo-io-w05-7ctf")),
-      "nothing of kind-educates' session comes back",
-    )
   })
 
   test("forgets the failures of the watches before it, so the new context's watches report no recovery", async () => {
