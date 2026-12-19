@@ -38,3 +38,14 @@ export interface ProcessRunner {
   /** Stops every handle that hasn't ended. */
   stopAll(): void
 }
+
+/** Runs a one-shot command to its end and collects its stdout. */
+export async function runToEnd(
+  runner: ProcessRunner,
+  command: string,
+  args: readonly string[],
+): Promise<ProcessExit & { stdout: string }> {
+  let stdout = ""
+  const exit = await runner.start(command, args, { onStdout: (chunk) => (stdout += chunk) }).exited
+  return { ...exit, stdout }
+}
