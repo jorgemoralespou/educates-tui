@@ -102,7 +102,8 @@ scenario.release() // the rest, in the order the capture saw them
 `release` and `releaseThrough` deliver the recorded watch documents in
 arrival order, each to its watch, and drop those of watches the app isn't
 running. `print` sends a hand-made document on a watch, and `cue` gives a
-watch's cue, to print raw text on it or end it. A list after a reconnect
+watch's cue, to print raw text on it, end it cleanly, fail it, or `kill` it
+as a signal from outside does, with no exit code. A list after a reconnect
 has the same command line as the first, so a test that needs one scripts
 it with `runner.on(...)`.
 
@@ -139,4 +140,6 @@ switch test has a second cluster on the same runner. The recorded
 `kubectl config get-contexts -o name` lists `kind-educates` and `solo-01`.
 The fake runner's `log` keeps every start and stop in the order they came,
 as `start <line>` and `stop <line>`, which is how a test checks that the old
-context's watches stop before any starts on the new one.
+context's watches stop before any starts on the new one. A process the app
+stops ends as kubectl does on SIGTERM, with exit code 1, and its exit says
+the runner stopped it.
