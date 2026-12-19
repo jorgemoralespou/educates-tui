@@ -51,7 +51,7 @@ describe("the viewer", () => {
     assert.ok(stream && stream.y > 1 && stream.y < 28, `the stream pane starts at row ${stream?.y}`)
     assert.equal(
       app.screen()[29]?.trim(),
-      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · y copy",
+      "k move up · j move down · l expand · h collapse · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · o open URL · y copy",
     )
   })
 

@@ -49,6 +49,7 @@ const PODS = "pods"
 const YAML = "yaml"
 
 const NOTHING_TO_COPY = "Nothing to copy here."
+const NO_URL = "There is no URL to open here."
 
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
@@ -86,6 +87,7 @@ const keymap = createKeymap([
   { keys: "1", action: "status", description: "Status tab" },
   { keys: "3", action: "pods", description: "Pods tab" },
   { keys: "4", action: "yaml", description: "YAML tab" },
+  { keys: "o", action: "open", description: "open URL" },
   { keys: "y", action: "copy", description: "copy" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
@@ -167,6 +169,32 @@ export function createViewer(options: ViewerOptions): AppOptions {
     message = said
   }
 
+  /** The URL of the node `id` names: a portal's or a session's, or a workshop's `spec.url`. */
+  function urlOf(id: string) {
+    const node = options.store.details(id)
+    // Natively, only a single kind's case narrows the union.
+    switch (node?.kind) {
+      case "TrainingPortal":
+        return node.url
+      case "WorkshopSession":
+        return node.url
+      case "Workshop":
+        return node.url
+      default:
+        return undefined
+    }
+  }
+
+  /** Opens the selected node's URL in the browser. */
+  function open() {
+    const url = urlOf(selectedNode())
+    if (url === undefined || url === "") {
+      say(NO_URL)
+    } else {
+      report(actions.open(url))
+    }
+  }
+
   /** Copies the highlighted field of the Status while it has the focus, or the selected node's name. */
   function copy() {
     const field = details.focused() && details.tab() === "status" ? details.field() : null
@@ -208,7 +236,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (action === "status" || action === "pods" || action === "yaml") {
       return details.open(action)
     }
-    if (action === "copy") {
+    if (action === "open") {
+      open()
+    } else if (action === "copy") {
       copy()
     } else if (action === "help") {
       helpOpen = !helpOpen

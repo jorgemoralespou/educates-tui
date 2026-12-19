@@ -259,7 +259,7 @@ describe("the YAML tab's scrolling", () => {
     app.press("tab")
     assert.equal(
       help(),
-      "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · y copy",
+      "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab · o open URL · y copy",
     )
     app.press("1")
     assert.ok(help().startsWith("k previous field · j next field"), help())
