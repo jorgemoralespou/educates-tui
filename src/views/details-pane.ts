@@ -1,8 +1,28 @@
-import { drawBox, type Frame, type Rect, Tabs } from "tui"
-import type { Store } from "../store/store.ts"
+import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
+import type { Details, PortalDetails, SessionCount, Store } from "../store/store.ts"
+import { phaseStyle } from "./phase-style.ts"
 
 /** The details pane's tabs. Events, Pods and YAML come later. */
 const TABS = [{ value: "status", label: "Status" }]
+
+/** What a missing value shows. */
+const NONE = "–"
+
+/** One field of a Status: its label, and its value, which a copy takes whole. */
+export interface Field {
+  label: string
+  /** One or more lines. */
+  value: string
+  /** The value's style, when it isn't the pane's own. */
+  style?: StyleInput
+}
+
+/** One row of the Status as drawn: a field's label on its first row, and a line of its value. */
+interface Row {
+  field: number
+  label: string
+  line: string
+}
 
 /** The details of the node selected in the tree, in tabs, with the view state they keep. */
 export interface DetailsPane {
@@ -12,11 +32,152 @@ export interface DetailsPane {
   open(tab: string): boolean
 }
 
-export function createDetailsPane(_store: Store): DetailsPane {
-  let tab = "status"
+/** A count of sessions by phase on one line, or "none". */
+function sessionCounts(counts: readonly SessionCount[]) {
+  if (counts.length === 0) {
+    return "none"
+  }
+  return counts.map(({ phase, count }) => `${count} ${phase ?? "without a phase"}`).join(" · ")
+}
 
-  function draw(frame: Frame, rect: Rect, _selected: string) {
-    const inside = drawBox(frame.cells, rect, { title: "Details", style: frame.styles.style(frame.theme.muted) })
+function shown(value: string | number | undefined) {
+  return value === undefined || value === "" ? NONE : String(value)
+}
+
+function phaseField(theme: Theme, details: { phase: string | undefined; group: PortalDetails["group"] }): Field {
+  return { label: "Phase", value: shown(details.phase), style: phaseStyle(theme, details.group) }
+}
+
+/** The Status fields of a node, by its kind. */
+function statusFields(theme: Theme, details: Details): Field[] {
+  const phase = phaseField(theme, details)
+  const message = { label: "Message", value: shown(details.message) }
+  switch (details.kind) {
+    case "TrainingPortal":
+      return [
+        phase,
+        message,
+        { label: "URL", value: shown(details.url) },
+        { label: "Namespace", value: shown(details.namespace) },
+        { label: "Workshops", value: details.workshops.length > 0 ? details.workshops.join("\n") : NONE },
+        { label: "Environments", value: String(details.environments) },
+        { label: "Sessions", value: sessionCounts(details.sessions) },
+      ]
+    case "WorkshopEnvironment":
+      return [
+        phase,
+        message,
+        { label: "Workshop", value: shown(details.workshop) },
+        { label: "Portal", value: shown(details.portal) },
+        { label: "Namespace", value: details.namespace },
+        { label: "Capacity", value: shown(details.capacity) },
+        { label: "Reserved", value: shown(details.reserved) },
+        { label: "Sessions", value: sessionCounts(details.sessions) },
+      ]
+    case "WorkshopSession": {
+      const allocation = details.allocation
+      const fields: Field[] = [
+        phase,
+        message,
+        { label: "URL", value: shown(details.url) },
+        { label: "Environment", value: shown(details.environment) },
+        { label: "Portal", value: shown(details.portal) },
+        { label: "Workshop", value: shown(details.workshop) },
+        { label: "Namespace", value: shown(details.namespace) },
+        { label: "Age", value: details.created === undefined ? NONE : age(details.created) },
+        allocation
+          ? { label: "Allocation", value: shown(allocation.phase), style: phaseStyle(theme, allocation.group) }
+          : { label: "Allocation", value: "none" },
+        { label: "User", value: shown(allocation?.user) },
+      ]
+      if (allocation?.message !== undefined) {
+        fields.push({ label: "Allocation message", value: allocation.message })
+      }
+      return fields
+    }
+  }
+}
+
+/** How long ago `created` was, in its largest whole unit, as kubectl's age column gives it. */
+function age(created: string) {
+  const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(created)) / 1000))
+  if (Number.isNaN(seconds)) {
+    return NONE
+  }
+  if (seconds < 60) {
+    return `${seconds}s`
+  }
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)}m`
+  }
+  if (seconds < 86400) {
+    return `${Math.floor(seconds / 3600)}h`
+  }
+  return `${Math.floor(seconds / 86400)}d`
+}
+
+/** The rows the fields take at `columns` wide, each value wrapped beside its label. */
+function layOut(fields: readonly Field[], columns: number) {
+  const labels = Math.max(...fields.map((field) => field.label.length)) + 2
+  const width = Math.max(1, columns - labels)
+  const rows: Row[] = []
+  fields.forEach((field, at) => {
+    const lines = field.value.split("\n").flatMap((line) => {
+      const wrapped = wrap(line, width)
+      return wrapped.length > 0 ? wrapped : [""]
+    })
+    lines.forEach((line, row) => rows.push({ field: at, label: row === 0 ? field.label : "", line }))
+  })
+  return { rows, labels }
+}
+
+export function createDetailsPane(store: Store): DetailsPane {
+  let tab = "status"
+  let offset = 0
+
+  function drawStatus(frame: Frame, area: Rect, details: Details | null) {
+    const muted = frame.theme.muted
+    const fields = details ? statusFields(frame.theme, details) : []
+    // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
+    const { rows, labels } = layOut(fields, area.columns - 1)
+    const hint = "Select a portal, an environment or a session to see its status."
+    ScrollArea.Root(
+      frame,
+      {
+        id: "status",
+        label: "Status",
+        total: details ? rows.length : 1,
+        offset,
+        onOffsetChange: (next) => {
+          offset = next
+        },
+      },
+      (root) =>
+        ScrollArea.Viewport(root, area, (viewport) => {
+          const { x, y } = viewport.rect
+          if (!details) {
+            text(frame, x, y, hint, muted, viewport.rect)
+            return
+          }
+          const first = viewport.api.offset()
+          for (let at = 0; at < viewport.rect.rows && first + at < rows.length; at++) {
+            const row = rows[first + at]
+            const field = row ? fields[row.field] : undefined
+            if (!row || !field) {
+              continue
+            }
+            text(frame, x, y + at, row.label, muted, viewport.rect)
+            const style = field.value === NONE ? muted : field.style
+            text(frame, x + labels, y + at, row.line, style, viewport.rect)
+          }
+        }),
+    )
+  }
+
+  function draw(frame: Frame, rect: Rect, selected: string) {
+    const details = store.details(selected)
+    const title = details ? `${details.kind} ${details.name}` : "Details"
+    const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
     Tabs.Root(
       frame,
@@ -33,6 +194,7 @@ export function createDetailsPane(_store: Store): DetailsPane {
       },
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
+    drawStatus(frame, { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }, details)
   }
 
   return {

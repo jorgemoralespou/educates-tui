@@ -75,4 +75,112 @@ describe("the details pane", () => {
     app.click(status.x + 1, status.y)
     assert.ok(app.cell(status.x, status.y).underline)
   })
+
+  test("shows a portal's phase, message, URL, namespace, workshops, environments and sessions", async () => {
+    const { app } = await open("healthy-install", { columns: 120, rows: 40 })
+    app.press("j")
+    assert.equal(title(app), "TrainingPortal solo-io")
+    assert.deepEqual(pane(app).slice(0, 20), [
+      "Status",
+      "",
+      "Phase Running",
+      "Message –",
+      "URL https://solo-io-ui.default.educates.test",
+      "Namespace solo-io-ui",
+      "Workshops lab-a01-llm-consumption",
+      "lab-a04-llm-guardrails",
+      "lab-b01-federate-mcp",
+      "lab-b03-mcp-oauth",
+      "lab-a01-kagent-getting-started",
+      "lab-a02-operations-agent",
+      "lab-a03-agent-skills",
+      "lab-b01-kmcp-servers",
+      "lab-b02-agent-mcp-tools",
+      "lab-c01-agents-over-a2a",
+      "lab-c02-delegate-from-a-coding-agent",
+      "Environments 11",
+      "Sessions none",
+      "",
+    ])
+    const phase = app.find("Running")
+    assert.ok(phase)
+    assert.equal(app.cell(phase.x, phase.y).fg, 2, "the phase is drawn in its group's colour")
+  })
+
+  test("asks for a portal, an environment or a session while the root is selected", async () => {
+    const { app } = await open("healthy-install")
+    assert.equal(pane(app)[2], "Select a portal, an environment or a session to see its status.")
+  })
+
+  test("shows an environment's phase, message, workshop, portal, namespace, capacity, reserved and sessions", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
+    for (const key of ["j", "j", "j", "j", "j", "j"]) {
+      app.press(key)
+    }
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
+    assert.deepEqual(pane(app).slice(2, 11), [
+      "Phase Running",
+      "Message –",
+      "Workshop lab-a01-kagent-getting-started",
+      "Portal solo-io",
+      "Namespace solo-io-w05",
+      "Capacity 2",
+      "Reserved 0",
+      "Sessions 1 Allocated",
+      "",
+    ])
+  })
+
+  test("shows a session's phase, message, URL, environment, portal, workshop, namespace, age and allocation", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T17:01:40Z") })
+    const { app, scenario } = await open("session-lifecycle")
+    const allocations = scenario.documents.filter((document) => document.watch === "watch.workshopallocations")
+    scenario.releaseThrough((document) => document === allocations[3])
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+      app.press(key)
+    }
+    assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
+    assert.deepEqual(pane(app).slice(2, 13), [
+      "Phase Allocated",
+      "Message –",
+      "URL https://solo-io-w05-7ctf.default.educates.test",
+      "Environment solo-io-w05",
+      "Portal solo-io",
+      "Workshop lab-a01-kagent-getting-started",
+      "Namespace solo-io-w05-7ctf",
+      "Age 5m",
+      "Allocation Allocated",
+      "User solo-io_chpfjccstdud4d7xf376mlfzde",
+      "",
+    ])
+  })
+
+  test("follows the store while it is shown, with no key pressed", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    scenario.releaseThrough((document) => document === sessions[0])
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+      app.press(key)
+    }
+    const phase = () => pane(app)[2]
+    assert.equal(phase(), "Phase –")
+    assert.equal(pane(app)[10], "Allocation none")
+
+    scenario.releaseThrough((document) => document === sessions[1])
+    assert.equal(phase(), "Phase Allocating")
+    const at = app.find("Allocating")
+    assert.ok(at)
+    assert.equal(app.cell(at.x, at.y).fg, 3, "a progressing phase is drawn in its colour")
+
+    scenario.releaseThrough((document) => document.watch === "watch.workshopallocations")
+    assert.equal(phase(), "Phase Allocated")
+    assert.equal(pane(app)[10], "Allocation –")
+    assert.equal(pane(app)[11], "User solo-io_chpfjccstdud4d7xf376mlfzde")
+
+    // The session goes, and the selection with it, to its environment.
+    scenario.release()
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
+    assert.equal(pane(app)[9], "Sessions none")
+  })
 })
