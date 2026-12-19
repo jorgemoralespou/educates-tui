@@ -43,9 +43,12 @@ describe("the sources' switch to another context", () => {
       log.slice(0, firstStart).sort(),
       before.map((line) => `stop ${line}`),
     )
-    const lists = RESOURCES.map(({ resource }) => `kubectl --context solo-01 get ${resource} -o json`)
-    const watches = RESOURCES.map(
-      ({ resource }) => `kubectl --context solo-01 get ${resource} --watch --output-watch-events -o json`,
+    // The Warning Events of every namespace are watched there too, once every first list is in.
+    const warnings = "events --all-namespaces --field-selector type=Warning"
+    const watched = [...RESOURCES.map(({ resource }) => resource), warnings]
+    const lists = watched.map((resource) => `kubectl --context solo-01 get ${resource} -o json`)
+    const watches = watched.map(
+      (resource) => `kubectl --context solo-01 get ${resource} --watch --output-watch-events -o json`,
     )
     assert.deepEqual(
       log
@@ -56,6 +59,27 @@ describe("the sources' switch to another context", () => {
       [...lists, ...watches].sort(),
     )
     assert.deepEqual(running(runner), [...watches].sort())
+  })
+
+  test("stop the Warning Event watch, and start it on the new context once its first lists are in", async () => {
+    const { runner } = twoContexts()
+    const warnings = "get events --all-namespaces --field-selector type=Warning"
+    const sources = startSources({ runner, context: "kind-educates", store: createStore("kind-educates") })
+    await flush()
+    const old = `kubectl --context kind-educates ${warnings} --watch --output-watch-events -o json`
+    assert.ok(running(runner).includes(old), "the Warning Events are watched on kind-educates")
+    const from = runner.log.length
+
+    sources.switchTo("solo-01")
+    await flush()
+    assert.deepEqual(
+      runner.log.slice(from).filter((entry) => entry.includes(" events ")),
+      [
+        `stop ${old}`,
+        `start kubectl --context solo-01 ${warnings} -o json`,
+        `start kubectl --context solo-01 ${warnings} --watch --output-watch-events -o json`,
+      ],
+    )
   })
 
   test("reset the store between, so the new context's first lists are its baseline", async () => {
