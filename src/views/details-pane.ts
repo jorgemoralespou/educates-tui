@@ -1,5 +1,6 @@
 import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
-import type { Details, PortalDetails, SessionCount, Store } from "../store/store.ts"
+import type { PhaseGroup } from "../store/phase.ts"
+import type { Details, SessionCount, Store } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** The details pane's tabs. Events, Pods and YAML come later. */
@@ -49,11 +50,12 @@ function sessionCounts(counts: readonly SessionCount[]) {
   return counts.map(({ phase, count }) => `${count} ${phase ?? "without a phase"}`).join(" · ")
 }
 
+/** A value as a field shows it: "–" when there is none. */
 function shown(value: string | number | undefined) {
   return value === undefined || value === "" ? NONE : String(value)
 }
 
-function phaseField(theme: Theme, details: { phase: string | undefined; group: PortalDetails["group"] }): Field {
+function phaseField(theme: Theme, details: { phase: string | undefined; group: PhaseGroup }): Field {
   return { label: "Phase", value: shown(details.phase), style: phaseStyle(theme, details.group) }
 }
 
@@ -109,10 +111,11 @@ function statusFields(theme: Theme, details: Details): Field[] {
 
 /** How long ago `created` was, in its largest whole unit, as kubectl's age column gives it. */
 function age(created: string) {
-  const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(created)) / 1000))
-  if (Number.isNaN(seconds)) {
+  const elapsed = Date.now() - Date.parse(created)
+  if (Number.isNaN(elapsed)) {
     return NONE
   }
+  const seconds = Math.max(0, Math.floor(elapsed / 1000))
   if (seconds < 60) {
     return `${seconds}s`
   }
@@ -127,7 +130,7 @@ function age(created: string) {
 
 /** The rows the fields take at `columns` wide, each value wrapped beside its label. */
 function layOut(fields: readonly Field[], columns: number) {
-  const labels = Math.max(...fields.map((field) => field.label.length)) + 2
+  const labels = Math.max(0, ...fields.map((field) => field.label.length)) + 2
   const width = Math.max(1, columns - labels)
   const rows: Row[] = []
   fields.forEach((field, at) => {
