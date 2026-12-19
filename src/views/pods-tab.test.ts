@@ -218,7 +218,9 @@ describe("the Pods tab", () => {
     assert.deepEqual(running(runner), [])
   })
 
-  test("stops its watches when the details pane goes with the context's Educates 4 install", async () => {
+  test("stops its watches when the details pane goes with the context's Educates 4 install", async (t) => {
+    // The sources look for an install again in 30 seconds, which the test doesn't wait for.
+    t.mock.timers.enable({ apis: ["setTimeout"] })
     const { app, runner, scenario } = await open("healthy-install")
     press(app, "j", "3")
     await flush()
