@@ -210,7 +210,7 @@ export interface Health {
 }
 
 /** One object the store took in, changed or let go of. */
-export interface Change {
+export interface ResourceChange {
   change: "created" | "changed" | "deleted"
   kind: EducatesKind
   name: string
@@ -339,7 +339,7 @@ export interface Store {
    * document that changes nothing calls it not at all. The store has one listener: this one
    * replaces any before it.
    */
-  listen(listener: (changes: readonly Change[]) => void): void
+  listen(listener: (changes: readonly ResourceChange[]) => void): void
 }
 
 /** The health strip's node id: no kind's, so no other node's id clashes with it. */
@@ -462,7 +462,7 @@ export const STREAM_LIMIT = 10_000
 
 /** One change to what the store holds, with the object before and after it. */
 interface Applied {
-  change: Change
+  change: ResourceChange
   before: KubeObject | undefined
   after: KubeObject | undefined
 }
@@ -617,7 +617,7 @@ export function createStore(launched = ""): Store {
   let summarized = false
   /** The kinds whose watch failed and hasn't recovered, each with its failures since it last did. */
   const failures = new Map<WatchKind, number>()
-  let listener: (changes: readonly Change[]) => void = () => {}
+  let listener: (changes: readonly ResourceChange[]) => void = () => {}
 
   function record(entry: Omit<StreamEntry, "seq" | "time">, time = Date.now()) {
     if (entries.length >= STREAM_LIMIT) {
