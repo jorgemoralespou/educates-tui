@@ -23,7 +23,7 @@ import type { Sources } from "../sources/sources.ts"
 import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove, NONE } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
-import { createPortalTree, type Direction } from "./portal-tree.ts"
+import { type ArrowDirection, createPortalTree } from "./portal-tree.ts"
 import { createStreamPane } from "./stream-pane.ts"
 import { drawStrip, STRIP } from "./strip.ts"
 
@@ -72,7 +72,7 @@ const NOTHING_TO_COPY = "Nothing to copy here."
 const NO_URL = "There is no URL to open here."
 
 /** The tree's moves, by the action of the keys that stand for them. */
-const MOVES = new Map<string, Direction>([
+const MOVES = new Map<string, ArrowDirection>([
   ["up", "up"],
   ["down", "down"],
   ["expand", "right"],

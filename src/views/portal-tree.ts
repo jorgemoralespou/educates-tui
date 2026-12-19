@@ -33,13 +33,14 @@ interface Shown {
 
 type TreePart = Parameters<Parameters<typeof Tree.Root>[2]>[0]
 
-export type Direction = "up" | "down" | "left" | "right"
+/** The arrow keys the tree moves by: right expands a branch and left collapses it. */
+export type ArrowDirection = "up" | "down" | "left" | "right"
 
 /** The explorer's tree, with the view state that keeps it in place while the store changes. */
 export interface PortalTree {
   draw(frame: Frame, rect: Rect): void
   /** Does what the arrow key `direction` does in the tree, for a key that stands for it. */
-  move(key: Key, direction: Direction): boolean
+  move(key: Key, direction: ArrowDirection): boolean
   /** Whether the tree has the focus. */
   focused(): boolean
   /** The id of the node the highlight is on: the selected node. */
