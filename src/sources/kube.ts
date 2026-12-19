@@ -10,6 +10,7 @@ export type Kind =
   | "WorkshopEnvironment"
   | "WorkshopSession"
   | "WorkshopAllocation"
+  | "Workshop"
   | "EducatesClusterConfig"
 
 export interface OwnerReference {

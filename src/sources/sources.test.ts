@@ -10,6 +10,7 @@ const RESOURCES = [
   "workshopenvironments.training.educates.dev",
   "workshopsessions.training.educates.dev",
   "workshopallocations.training.educates.dev",
+  "workshops.training.educates.dev",
   "educatesclusterconfigs.config.educates.dev",
 ]
 
