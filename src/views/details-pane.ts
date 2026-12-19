@@ -2,18 +2,26 @@ import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Details, SessionCount, Store } from "../store/store.ts"
+import { age } from "./age.ts"
 import { phaseStyle } from "./phase-style.ts"
+import type { PodsTab } from "./pods-tab.ts"
 import { yamlOf, yamlRows } from "./yaml.ts"
 
-/** The details pane's tabs. Events and Pods come later. */
+/** The details pane's tabs. Events come later. */
 const TABS = [
   { value: "status", label: "Status" },
+  { value: "pods", label: "Pods" },
   { value: "yaml", label: "YAML" },
 ]
 
+/** The tabs a node has: Pods and YAML only on portals, environments and sessions, which have details. */
+function tabsOf(details: Details | null) {
+  return details ? TABS : TABS.filter((candidate) => candidate.value === "status")
+}
+
 /**
- * The id of the scroll area each tab draws its body in: one id for every tab, so the focus stays
- * in the pane when another tab opens.
+ * The id of the scroll area the Status and the YAML draw their body in: one id for both, so the
+ * focus stays in the pane when one of them opens in place of the other.
  */
 const BODY = "details-body"
 
@@ -49,7 +57,7 @@ export interface DetailsPane {
   move(to: FieldMove): boolean
   /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
   scroll(rows: number): boolean
-  /** The open tab. */
+  /** The tab drawn last. */
   tab(): string
   /** Whether the details pane has the focus. */
   focused(): boolean
@@ -110,7 +118,7 @@ function statusFields(theme: Theme, details: Details): Field[] {
         { label: "Portal", value: shown(details.portal) },
         { label: "Workshop", value: shown(details.workshop) },
         { label: "Namespace", value: shown(details.namespace) },
-        { label: "Age", value: details.created === undefined ? NONE : age(details.created) },
+        { label: "Age", value: age(details.created) },
         allocation
           ? { label: "Allocation", value: shown(allocation.phase), style: phaseStyle(theme, allocation.group) }
           : { label: "Allocation", value: "none" },
@@ -122,25 +130,6 @@ function statusFields(theme: Theme, details: Details): Field[] {
       return fields
     }
   }
-}
-
-/** How long ago `created` was, in its largest whole unit, as kubectl's age column gives it. */
-function age(created: string) {
-  const elapsed = Date.now() - Date.parse(created)
-  if (Number.isNaN(elapsed)) {
-    return NONE
-  }
-  const seconds = Math.max(0, Math.floor(elapsed / 1000))
-  if (seconds < 60) {
-    return `${seconds}s`
-  }
-  if (seconds < 3600) {
-    return `${Math.floor(seconds / 60)}m`
-  }
-  if (seconds < 86400) {
-    return `${Math.floor(seconds / 3600)}h`
-  }
-  return `${Math.floor(seconds / 86400)}d`
 }
 
 /** The rows the fields take at `columns` wide, each value wrapped beside its label. */
@@ -158,8 +147,11 @@ function layOut(fields: readonly Field[], columns: number) {
   return { rows, labels }
 }
 
-export function createDetailsPane(store: Store): DetailsPane {
+export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   let tab = "status"
+  /** The tabs the node drawn last has, and the one it showed. */
+  let tabs = tabsOf(null)
+  let shown = "status"
   let offset = 0
   /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
@@ -249,16 +241,16 @@ export function createDetailsPane(store: Store): DetailsPane {
     )
   }
 
-  function drawYaml(frame: Frame, area: Rect, object: KubeObject | null) {
+  function drawYaml(frame: Frame, area: Rect, object: KubeObject) {
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
-    const rows = object ? yamlRows(yamlOf(object), area.columns - 1) : []
+    const rows = yamlRows(yamlOf(object), area.columns - 1)
     yamlLimit = Math.max(0, rows.length - area.rows)
     ScrollArea.Root(
       frame,
       {
         id: BODY,
         label: "YAML",
-        total: object ? rows.length : 1,
+        total: rows.length,
         offset: yamlOffset,
         onOffsetChange: (next) => {
           yamlOffset = next
@@ -268,11 +260,6 @@ export function createDetailsPane(store: Store): DetailsPane {
         ScrollArea.Viewport(root, area, (viewport) => {
           hasFocus = viewport.focused
           const { x, y } = viewport.rect
-          if (!object) {
-            const hint = "Select a portal, an environment or a session to see its YAML."
-            text(frame, x, y, hint, frame.theme.muted, viewport.rect)
-            return
-          }
           const first = viewport.api.offset()
           for (let at = 0; at < viewport.rect.rows && first + at < rows.length; at++) {
             text(frame, x, y + at, rows[first + at] ?? "", undefined, viewport.rect)
@@ -289,6 +276,9 @@ export function createDetailsPane(store: Store): DetailsPane {
       yamlOffset = 0
     }
     const details = store.details(selected)
+    tabs = tabsOf(details)
+    // A node without the open tab shows its first, and the open tab comes back with a node that has it.
+    shown = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
     const title = details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
@@ -297,8 +287,8 @@ export function createDetailsPane(store: Store): DetailsPane {
       {
         id: "details-tabs",
         label: "Details",
-        items: TABS,
-        value: tab,
+        items: tabs,
+        value: shown,
         onValueChange: (value) => {
           tab = value
         },
@@ -307,18 +297,26 @@ export function createDetailsPane(store: Store): DetailsPane {
       },
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
-    const below = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
-    if (tab === "yaml") {
-      drawYaml(frame, below, store.object(selected))
+    const body = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
+    const object = store.object(selected)
+    if (shown === "pods") {
+      // The Status isn't drawn, so it has no focus to give the keys.
+      hasFocus = false
+      pods.draw(frame, body, store.podScopes(selected))
     } else {
-      drawStatus(frame, below, details)
+      pods.stop()
+      if (shown === "yaml" && object) {
+        drawYaml(frame, body, object)
+      } else {
+        drawStatus(frame, body, details)
+      }
     }
   }
 
   return {
     draw,
     open: (next) => {
-      if (!TABS.some((candidate) => candidate.value === next)) {
+      if (!tabs.some((candidate) => candidate.value === next)) {
         return false
       }
       tab = next
@@ -335,13 +333,13 @@ export function createDetailsPane(store: Store): DetailsPane {
       return true
     },
     scroll: (rows) => {
-      if (tab !== "yaml") {
+      if (shown !== "yaml") {
         return false
       }
       yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
       return true
     },
-    tab: () => tab,
+    tab: () => shown,
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
   }

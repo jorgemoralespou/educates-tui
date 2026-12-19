@@ -1,5 +1,5 @@
 import type { ProcessExit, ProcessHandle, ProcessRunner } from "../runner/process-runner.ts"
-import type { Store } from "../store/store.ts"
+import type { Store, WatchState } from "../store/store.ts"
 import { createDocumentSplitter } from "./json-documents.ts"
 import { type Kind, parseList, parseWatchEvent } from "./kube.ts"
 
@@ -35,6 +35,27 @@ export interface Sources {
   stop(): void
 }
 
+/** What a kept watch does with what kubectl prints, and where it says how it stands. */
+export interface WatchSink {
+  /** Takes the list printed before each watch starts, when it is one JSON document. */
+  list(document: string): void
+  /** Takes each JSON document the watch prints. */
+  event(document: string): void
+  /** Takes the watch's state each time it changes. */
+  state(state: WatchState): void
+}
+
+/** The watches kept on one context, which stop together. */
+export interface Watches {
+  /**
+   * Lists, then watches, what kubectl's `args` name after `get`, such as
+   * `["pods", "-n", "educates"]`, and keeps it watched until `stop`.
+   */
+  keep(args: readonly string[], sink: WatchSink): void
+  /** Stops every list and watch, and starts no more. */
+  stop(): void
+}
+
 /** Whether a process ended because it was stopped, rather than by itself. */
 function wasStopped(exit: ProcessExit) {
   return exit.code === null && !exit.notFound
@@ -53,12 +74,11 @@ function errorOf(exit: ProcessExit) {
 }
 
 /**
- * Lists, then watches, each resource on the context in view, into the store, and keeps each
- * watched: a watch that fails tries again after a backoff, one that kubectl ends cleanly starts
- * over at once, and a resource type the server doesn't have is tried again every 30 seconds.
+ * Keeps watches on `context`: a watch that fails tries again after a backoff, one that kubectl
+ * ends cleanly starts over at once, and a resource type the server doesn't have is tried again
+ * every 30 seconds.
  */
-export function startSources(options: SourcesOptions): Sources {
-  const { runner, context, store } = options
+export function createWatches(runner: ProcessRunner, context: string): Watches {
   const handles = new Set<ProcessHandle>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
   let stopped = false
@@ -70,7 +90,7 @@ export function startSources(options: SourcesOptions): Sources {
     return handle
   }
 
-  function watch(kind: Kind, resource: string) {
+  function keep(args: readonly string[], sink: WatchSink) {
     /** The failures since the backoff last started over. */
     let failures = 0
 
@@ -86,21 +106,21 @@ export function startSources(options: SourcesOptions): Sources {
     function failed(exit: ProcessExit) {
       if (exit.stderr.includes(NOT_INSTALLED)) {
         // An install that comes later shows up at the next try.
-        store.applyWatchState(kind, { state: "not-installed" })
+        sink.state({ state: "not-installed" })
         retry(LONGEST_RETRY)
         return
       }
       failures++
       const wait = Math.min(FIRST_RETRY * 2 ** (failures - 1), LONGEST_RETRY)
-      store.applyWatchState(kind, { state: "retrying", error: errorOf(exit), nextAttempt: Date.now() + wait })
+      sink.state({ state: "retrying", error: errorOf(exit), nextAttempt: Date.now() + wait })
       retry(wait)
     }
 
-    /** Lists the resource, then watches it until the watch ends. */
+    /** Lists, then watches until the watch ends. */
     async function attempt() {
       const documents: string[] = []
       const listed = createDocumentSplitter((document) => documents.push(document))
-      const list = await kubectl(["get", resource, "-o", "json"], (chunk) => listed.push(chunk)).exited
+      const list = await kubectl(["get", ...args, "-o", "json"], (chunk) => listed.push(chunk)).exited
       if (stopped || wasStopped(list)) {
         return
       }
@@ -108,21 +128,15 @@ export function startSources(options: SourcesOptions): Sources {
         failed(list)
         return
       }
-      const objects = documents.length === 1 ? parseList(documents[0] ?? "") : null
-      if (objects) {
-        store.applyList(kind, objects)
+      if (documents.length === 1) {
+        sink.list(documents[0] ?? "")
       }
-      const events = createDocumentSplitter((document) => {
-        const event = parseWatchEvent(document)
-        if (event) {
-          store.applyEvent(kind, event)
-        }
-      })
+      const events = createDocumentSplitter((document) => sink.event(document))
       const up = Date.now()
-      const watching = kubectl(["get", resource, "--watch", "--output-watch-events", "-o", "json"], (chunk) =>
+      const watching = kubectl(["get", ...args, "--watch", "--output-watch-events", "-o", "json"], (chunk) =>
         events.push(chunk),
       )
-      store.applyWatchState(kind, { state: "live" })
+      sink.state({ state: "live" })
       const exit = await watching.exited
       if (stopped || wasStopped(exit)) {
         return
@@ -138,15 +152,12 @@ export function startSources(options: SourcesOptions): Sources {
       failed(exit)
     }
 
-    store.applyWatchState(kind, { state: "starting" })
+    sink.state({ state: "starting" })
     void attempt()
   }
 
-  for (const { kind, resource } of RESOURCES) {
-    watch(kind, resource)
-  }
-
   return {
+    keep,
     stop: () => {
       stopped = true
       for (const timer of timers) {
@@ -158,4 +169,28 @@ export function startSources(options: SourcesOptions): Sources {
       }
     },
   }
+}
+
+/** Lists, then watches, each resource on the context in view, into the store, and keeps each watched. */
+export function startSources(options: SourcesOptions): Sources {
+  const { runner, context, store } = options
+  const watches = createWatches(runner, context)
+  for (const { kind, resource } of RESOURCES) {
+    watches.keep([resource], {
+      list: (document) => {
+        const objects = parseList(document)
+        if (objects) {
+          store.applyList(kind, objects)
+        }
+      },
+      event: (document) => {
+        const event = parseWatchEvent(document)
+        if (event) {
+          store.applyEvent(kind, event)
+        }
+      },
+      state: (state) => store.applyWatchState(kind, state),
+    })
+  }
+  return { stop: () => watches.stop() }
 }

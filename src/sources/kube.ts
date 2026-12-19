@@ -92,3 +92,59 @@ export function parseWatchEvent(document: string): WatchEvent | null {
 export function nameOf(object: KubeObject) {
   return object.metadata?.name ?? ""
 }
+
+/** A container's status, typed by the fields the Pods tab reads. */
+export interface ContainerStatus {
+  name?: string
+  ready?: boolean
+  restartCount?: number
+  state?: { waiting?: { reason?: string } }
+}
+
+/** A pod, typed by the fields the Pods tab reads. */
+export interface Pod {
+  metadata?: {
+    name?: string
+    namespace?: string
+    resourceVersion?: string
+    creationTimestamp?: string
+  }
+  spec?: { containers?: { name?: string }[] }
+  status?: {
+    phase?: string
+    initContainerStatuses?: ContainerStatus[]
+    containerStatuses?: ContainerStatus[]
+  }
+}
+
+/** One event of a pod watch. */
+export interface PodEvent {
+  type: "ADDED" | "MODIFIED" | "DELETED"
+  object: Pod
+}
+
+/** The pods of a `kubectl get pods -o json` list, or null when the document isn't one. */
+export function parsePodList(document: string): Pod[] | null {
+  try {
+    const list = JSON.parse(document) as { items?: Pod[] }
+    return list.items ?? null
+  } catch {
+    return null
+  }
+}
+
+/** A pod watch event that adds, changes or deletes a pod, or null for any other document. */
+export function parsePodEvent(document: string): PodEvent | null {
+  try {
+    const raw = JSON.parse(document) as RawWatchEvent
+    const type = raw.type
+    if (type !== "ADDED" && type !== "MODIFIED" && type !== "DELETED") {
+      return null
+    }
+    // An error event's object is a Status, whose `status` is a string: check the object only now.
+    const object = raw.object as Pod
+    return { type, object }
+  } catch {
+    return null
+  }
+}

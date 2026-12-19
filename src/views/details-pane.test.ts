@@ -70,14 +70,14 @@ function title(app: TestApp) {
 }
 
 describe("the details pane", () => {
-  test("sits beside the tree, with Status and YAML tabs", async () => {
+  test("sits beside the tree, with a Status tab", async () => {
     const { app } = await open("healthy-install")
     const tree = app.find("Explorer")
     assert.equal(tree?.y, 1)
     const x = detailsColumn(app)
     assert.ok(x >= 30 && x <= 60, `the details pane starts at column ${x}`)
     assert.equal(title(app), "Details")
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "Status")
   })
 
   test("1 and a click open the Status tab", async () => {
@@ -95,7 +95,7 @@ describe("the details pane", () => {
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.deepEqual(pane(app).slice(0, 20), [
-      "Status YAML",
+      "Status Pods YAML",
       "",
       "Phase Running",
       "Message –",
@@ -209,7 +209,7 @@ describe("the details pane", () => {
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 4 YAML tab"), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab"), help())
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 

@@ -16,6 +16,7 @@ import {
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
+import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
 import { drawStrip } from "./strip.ts"
 
@@ -37,6 +38,8 @@ const DIALOG = "dialog"
 const TREE = "tree"
 /** The scope of the keys that work while the details pane has the focus. */
 const DETAILS = "details"
+/** The scope of the keys that work while the Pods tab's table has the focus. */
+const PODS = "pods"
 /** The scope of the keys that work while the details pane has the focus on its YAML tab. */
 const YAML = "yaml"
 
@@ -46,6 +49,12 @@ const MOVES = new Map<string, Direction>([
   ["down", "down"],
   ["expand", "right"],
   ["collapse", "left"],
+])
+
+/** The Pods table's moves, by the action of the keys that stand for them. */
+const POD_MOVES = new Map<string, "up" | "down">([
+  ["previous-pod", "up"],
+  ["next-pod", "down"],
 ])
 
 /** The moves of the details pane's highlighted field, by the action of the keys that stand for them. */
@@ -68,6 +77,7 @@ const keymap = createKeymap([
   // tui moves the focus on Tab itself: this binding is there for the help.
   { keys: "tab", action: "next-pane", description: "next pane" },
   { keys: "1", action: "status", description: "Status tab" },
+  { keys: "3", action: "pods", description: "Pods tab" },
   { keys: "4", action: "yaml", description: "YAML tab" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
@@ -78,6 +88,9 @@ const keymap = createKeymap([
   { keys: ["down", "j"], action: "next-field", description: "next field", scope: DETAILS },
   { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
   { keys: "end", action: "last-field", description: "last field", scope: DETAILS },
+  // The table takes the arrows itself; the letters reach the app, which moves the table with them.
+  { keys: ["up", "k"], action: "previous-pod", description: "previous pod", scope: PODS },
+  { keys: ["down", "j"], action: "next-pod", description: "next pod", scope: PODS },
   // The YAML's viewport takes the arrows itself; the letters reach the app, which scrolls it.
   { keys: ["up", "k"], action: "scroll-up", description: "scroll up", scope: YAML },
   { keys: ["down", "j"], action: "scroll-down", description: "scroll down", scope: YAML },
@@ -119,7 +132,8 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
 export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
   const tree = createPortalTree(options.store)
-  const details = createDetailsPane(options.store)
+  const pods = createPodsTab(options)
+  const details = createDetailsPane(options.store, pods)
   options.store.listen(() => options.redraw())
 
   /** Runs the action a key stands for; false when it has none here. */
@@ -127,6 +141,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     const move = action === null ? undefined : MOVES.get(action)
     if (move) {
       return tree.move(key, move)
+    }
+    const podMove = action === null ? undefined : POD_MOVES.get(action)
+    if (podMove) {
+      return pods.move(key, podMove)
     }
     const fieldMove = action === null ? undefined : FIELD_MOVES.get(action)
     if (fieldMove) {
@@ -136,12 +154,14 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (scroll) {
       return details.scroll(scroll)
     }
-    if (action === "status" || action === "yaml") {
+    if (action === "status" || action === "pods" || action === "yaml") {
       return details.open(action)
     }
     if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
+      // A pod watch waiting to try again would start once more after the runner stopped it.
+      pods.end()
       options.runner.stopAll()
       options.quit()
     } else {
@@ -155,6 +175,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (tree.focused()) {
       return TREE
     }
+    if (pods.focused()) {
+      return PODS
+    }
     if (!details.focused()) {
       return undefined
     }
@@ -162,7 +185,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, YAML]))
+    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, PODS, YAML]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -199,6 +222,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (options.store.install() === "not-installed") {
       // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
       tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
+      pods.stop()
     } else {
       const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
       if (treePane && detailsPane) {

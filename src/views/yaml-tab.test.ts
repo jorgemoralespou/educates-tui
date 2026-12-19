@@ -180,10 +180,14 @@ describe("the YAML tab", () => {
     assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
   })
 
-  test("asks for a portal, an environment or a session while the root is selected", async () => {
+  test("is not there on the Portals root, where 4 leaves the Status open", async () => {
     const { app } = await open("healthy-install")
     app.press("4")
-    assert.equal(tabRows(app)[0], "Select a portal, an environment or a session to see its YAML.")
+    const tabRow = (app.screen()[2] ?? "").slice(detailsColumn(app))
+    assert.match(tabRow, /^│\s+Status\s+│$/, "the root's only tab is the Status")
+    assert.equal(tabRows(app)[0], "Select a portal, an environment or a session to see its status.")
+    app.press("j")
+    assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
   })
 
   test("wraps a long line at the pane's edge, its rest two columns in from its indentation", async () => {
@@ -243,7 +247,10 @@ describe("the YAML tab's scrolling", () => {
     app.press("j")
     app.press("4")
     app.press("tab")
-    assert.equal(help(), "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 4 YAML tab")
+    assert.equal(
+      help(),
+      "k scroll up · j scroll down · ? help · q quit · tab next pane · 1 Status tab · 3 Pods tab · 4 YAML tab",
+    )
     app.press("1")
     assert.ok(help().startsWith("k previous field · j next field"), help())
     app.press("?")
