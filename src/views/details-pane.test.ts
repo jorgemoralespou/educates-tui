@@ -95,7 +95,7 @@ describe("the details pane", () => {
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.deepEqual(pane(app).slice(0, 20), [
-      "Status",
+      "Status Pods",
       "",
       "Phase Running",
       "Message –",
@@ -209,7 +209,7 @@ describe("the details pane", () => {
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab"), help())
+    assert.ok(help().endsWith("? help · q quit · tab next pane · 1 Status tab · 3 Pods tab"), help())
     app.press("j")
     assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
 

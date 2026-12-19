@@ -1,0 +1,200 @@
+import assert from "node:assert/strict"
+import { describe, test } from "node:test"
+import { createTestApp } from "tui"
+import { createFakeRunner } from "../runner/fake-runner.ts"
+import { flush, playScenario, type Scenario } from "../runner/scenario.ts"
+import { startSources } from "../sources/sources.ts"
+import { createStore } from "../store/store.ts"
+import { createViewer } from "./viewer.ts"
+
+type TestApp = ReturnType<typeof createTestApp>
+
+/** Runs the whole app on a recorded scenario, up to the end of the first lists. */
+async function open(name: string, size = { columns: 140, rows: 30 }) {
+  const runner = createFakeRunner()
+  const scenario = playScenario(runner, name)
+  const store = createStore()
+  let app: TestApp | undefined
+  let quits = 0
+  const viewer = createViewer({
+    runner,
+    context: scenario.context,
+    store,
+    quit: () => quits++,
+    // runApp paints a redraw on the next turn, before the next key; the test app paints on a read.
+    redraw: () => {
+      app?.frame.redraw()
+      app?.settle()
+    },
+  })
+  app = createTestApp({ ...viewer, ...size })
+  startSources({ runner, context: scenario.context, store })
+  await flush()
+  return { app, runner, scenario, quits: () => quits }
+}
+
+/** The command lines of the list and the watch of what kubectl's `args` name after `get`. */
+function listAndWatch(scenario: Scenario, ...args: string[]) {
+  return [
+    scenario.line(["get", ...args, "-o", "json"]),
+    scenario.line(["get", ...args, "--watch", "--output-watch-events", "-o", "json"]),
+  ]
+}
+
+/** Presses each key in turn. */
+function press(app: TestApp, ...keys: string[]) {
+  for (const key of keys) {
+    app.press(key)
+  }
+}
+
+/** The column of the details pane's left border: the second box on the explorer's top row. */
+function detailsColumn(app: TestApp) {
+  const top = app.screen()[1] ?? ""
+  const corner = top.indexOf("╭", 1)
+  assert.ok(corner > 0, "the explorer's top row has two boxes")
+  return corner
+}
+
+/** The details pane's rows inside its border, with each run of spaces made one. */
+function pane(app: TestApp) {
+  const x = detailsColumn(app)
+  return app
+    .screen()
+    .slice(2)
+    .map((line) =>
+      line
+        .slice(x + 1)
+        .replace(/│\s*$/, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+}
+
+/** The details pane's title, in its top border. */
+function title(app: TestApp) {
+  const top = (app.screen()[1] ?? "").slice(detailsColumn(app))
+  return top.replace(/^╭─*\s*/, "").replace(/\s*─*╮$/, "")
+}
+
+describe("the Pods tab", () => {
+  test("is there on portals, environments and sessions only", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    scenario.releaseThrough((document) => document === sessions[0])
+    assert.equal(title(app), "Details")
+    assert.equal(pane(app)[0], "Status", "the Portals root has no Pods tab")
+
+    app.press("j")
+    assert.equal(title(app), "TrainingPortal solo-io")
+    assert.equal(pane(app)[0], "Status Pods")
+
+    press(app, "j", "j", "j", "j", "j")
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
+    assert.equal(pane(app)[0], "Status Pods")
+
+    press(app, "l", "l")
+    assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
+    assert.equal(pane(app)[0], "Status Pods")
+  })
+
+  test("opens with 3 and watches a portal's namespace while it is open", async () => {
+    const { app, runner, scenario } = await open("healthy-install")
+    const [list, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
+    app.press("j")
+    assert.equal(title(app), "TrainingPortal solo-io")
+    assert.ok(!runner.started.includes(list ?? ""), "no pod is listed before the tab opens")
+
+    app.press("3")
+    const pods = app.find("Pods")
+    assert.ok(pods)
+    assert.ok(app.cell(pods.x, pods.y).underline, "the Pods tab is drawn as open")
+    assert.ok(runner.started.includes(list ?? ""), "the portal's pods are listed")
+    await flush()
+    assert.ok(runner.started.includes(watch ?? ""), "then watched")
+  })
+
+  test("opens with a click, and 3 opens nothing on the Portals root", async () => {
+    const { app, runner, scenario } = await open("healthy-install")
+    app.press("3")
+    assert.equal(pane(app)[0], "Status")
+    assert.ok(!runner.started.some((line) => line.includes(" get pods ")), "no pod is listed")
+
+    press(app, "j", "j")
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
+    const pods = app.find("Pods")
+    assert.ok(pods)
+    app.click(pods.x + 1, pods.y)
+    assert.ok(app.cell(pods.x, pods.y).underline, "the Pods tab is drawn as open")
+    await flush()
+    for (const line of listAndWatch(scenario, "pods", "-n", "solo-io-w01")) {
+      assert.ok(runner.started.includes(line), `the environment's namespace: ${line}`)
+    }
+  })
+
+  test("watches a session's workshop pod by its label and the pods of its namespace", async () => {
+    const { app, runner, scenario } = await open("session-lifecycle")
+    const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    scenario.releaseThrough((document) => document === sessions[0])
+    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "3")
+    assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
+    await flush()
+    const workshop = listAndWatch(
+      scenario,
+      "pods",
+      "-n",
+      "solo-io-w05",
+      "-l",
+      "training.educates.dev/session.name=solo-io-w05-7ctf",
+    )
+    const own = listAndWatch(scenario, "pods", "-n", "solo-io-w05-7ctf")
+    const pods = runner.started.filter((line) => line.includes(" get pods "))
+    assert.deepEqual(pods.sort(), [...workshop, ...own].sort())
+  })
+
+  test("shows each pod's name, phase, readiness, restarts, age and waiting reason, live", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T16:58:26Z") })
+    const { app, scenario } = await open("session-lifecycle", { columns: 160, rows: 30 })
+    const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    scenario.releaseThrough((document) => document === sessions[0])
+    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "3")
+    await flush()
+    assert.deepEqual(pane(app).slice(2, 4), ["Name Phase Ready Restarts Age Waiting", "No pods."])
+
+    const workshop = "watch.pods.solo-io-w05.training.educates.dev_session.name_solo-io-w05-7ctf"
+    const pods = scenario.documents.filter((document) => document.watch === workshop)
+    scenario.releaseThrough((document) => document === pods[2])
+    assert.deepEqual(pane(app).slice(2, 5), [
+      "Name Phase Ready Restarts Age Waiting",
+      "solo-io-w05-7ctf-f4945b647-f7qtv Pending 0/1 0 2m PodInitializing",
+      "",
+    ])
+
+    scenario.releaseThrough((document) => document === pods[8])
+    assert.equal(pane(app)[3], "solo-io-w05-7ctf-f4945b647-f7qtv Running 1/1 0 2m")
+  })
+
+  test("shows a listed pod's restarts and waiting reason, and drops a deleted pod", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T17:00:00Z") })
+    const { app, scenario } = await open("healthy-install")
+    press(app, "j", "3")
+    await flush()
+    assert.equal(pane(app)[3], "training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d")
+
+    const recorded = scenario.documents.find((document) => document.watch === "watch.pods.solo-io-ui")?.value
+    assert.ok(recorded)
+    const [container] = recorded.object.status?.containerStatuses as Record<string, unknown>[]
+    const crashing = {
+      ...recorded.object,
+      status: {
+        ...recorded.object.status,
+        containerStatuses: [{ ...container, ready: false, restartCount: 3, state: { waiting: { reason: "CrashLoopBackOff" } } }],
+      },
+    }
+    scenario.print("watch.pods.solo-io-ui", { type: "MODIFIED", object: crashing })
+    assert.equal(pane(app)[3], "training-portal-997bdb7b4-cwnl7 Running 0/1 3 2d CrashLoopBackOff")
+
+    scenario.print("watch.pods.solo-io-ui", { type: "DELETED", object: crashing })
+    assert.equal(pane(app)[3], "No pods.")
+  })
+})

@@ -1,4 +1,5 @@
 import { type Kind, type KubeObject, nameOf, type WatchEvent } from "../sources/kube.ts"
+import type { PodScope } from "../sources/pods.ts"
 import { type PhaseGroup, phaseGroup } from "./phase.ts"
 
 /** A session in the tree. */
@@ -167,6 +168,11 @@ export interface Store {
   /** The details of the node `id` names, by its kind and name, or null when it holds none. */
   details(id: string): Details | null
   /**
+   * The pods of the node `id` names: a portal's or an environment's namespace, or a session's
+   * workshop pod in its environment's namespace and the pods of its own. None for other nodes.
+   */
+  podScopes(id: string): PodScope[]
+  /**
    * Calls `listener` after each change to what the store holds, with what it reports: nothing for
    * a kind's first list, which seeds the store, nor for a watch's state. A document that changes
    * nothing calls it not at all. The store has one listener: this one replaces any before it.
@@ -176,6 +182,8 @@ export interface Store {
 
 const PORTAL_LABEL = "training.educates.dev/portal.name"
 const ENVIRONMENT_LABEL = "training.educates.dev/environment.name"
+/** The label of a session's workshop pod, naming the session. */
+const SESSION_LABEL = "training.educates.dev/session.name"
 
 /** The kind a node's id starts with, or undefined for an id that names none. */
 function kindOf(text: string): Kind | undefined {
@@ -426,6 +434,28 @@ export function createStore(): Store {
     }
   }
 
+  function podScopes(id: string): PodScope[] {
+    const node = details(id)
+    switch (node?.kind) {
+      case "TrainingPortal":
+      case "WorkshopEnvironment":
+        return node.namespace === undefined ? [] : [{ namespace: node.namespace }]
+      case "WorkshopSession": {
+        const scopes: PodScope[] = []
+        if (node.environment !== undefined) {
+          // Its workshop pod, in its environment's namespace, which is the environment's name.
+          scopes.push({ namespace: node.environment, selector: `${SESSION_LABEL}=${node.name}` })
+        }
+        if (node.namespace !== undefined) {
+          scopes.push({ namespace: node.namespace })
+        }
+        return scopes
+      }
+      default:
+        return []
+    }
+  }
+
   return {
     applyList: (kind, objects) => {
       const seeding = !held.has(kind)
@@ -468,6 +498,7 @@ export function createStore(): Store {
     },
     tree,
     details,
+    podScopes,
     listen: (next) => {
       listener = next
     },

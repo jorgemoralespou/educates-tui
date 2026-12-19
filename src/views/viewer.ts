@@ -16,6 +16,7 @@ import {
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Store } from "../store/store.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
+import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree, type Direction } from "./portal-tree.ts"
 import { drawStrip } from "./strip.ts"
 
@@ -60,6 +61,7 @@ const keymap = createKeymap([
   // tui moves the focus on Tab itself: this binding is there for the help.
   { keys: "tab", action: "next-pane", description: "next pane" },
   { keys: "1", action: "status", description: "Status tab" },
+  { keys: "3", action: "pods", description: "Pods tab" },
   // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
   { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
   { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
@@ -107,7 +109,8 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
 export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
   const tree = createPortalTree(options.store)
-  const details = createDetailsPane(options.store)
+  const pods = createPodsTab(options)
+  const details = createDetailsPane(options.store, pods)
   options.store.listen(() => options.redraw())
 
   /** Runs the action a key stands for; false when it has none here. */
@@ -122,6 +125,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
     if (action === "status") {
       return details.open("status")
+    }
+    if (action === "pods") {
+      return details.open("pods")
     }
     if (action === "help") {
       helpOpen = !helpOpen

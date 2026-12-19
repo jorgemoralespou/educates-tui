@@ -1,10 +1,20 @@
 import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Details, SessionCount, Store } from "../store/store.ts"
+import { age } from "./age.ts"
 import { phaseStyle } from "./phase-style.ts"
+import type { PodsTab } from "./pods-tab.ts"
 
-/** The details pane's tabs. Events, Pods and YAML come later. */
-const TABS = [{ value: "status", label: "Status" }]
+/** The details pane's tabs. Events and YAML come later. */
+const TABS = [
+  { value: "status", label: "Status" },
+  { value: "pods", label: "Pods" },
+]
+
+/** The tabs a node has: Pods only on portals, environments and sessions, which have details. */
+function tabsOf(details: Details | null) {
+  return details ? TABS : TABS.filter((candidate) => candidate.value !== "pods")
+}
 
 /** What a missing value shows. */
 const NONE = "–"
@@ -95,7 +105,7 @@ function statusFields(theme: Theme, details: Details): Field[] {
         { label: "Portal", value: shown(details.portal) },
         { label: "Workshop", value: shown(details.workshop) },
         { label: "Namespace", value: shown(details.namespace) },
-        { label: "Age", value: details.created === undefined ? NONE : age(details.created) },
+        { label: "Age", value: age(details.created) },
         allocation
           ? { label: "Allocation", value: shown(allocation.phase), style: phaseStyle(theme, allocation.group) }
           : { label: "Allocation", value: "none" },
@@ -107,25 +117,6 @@ function statusFields(theme: Theme, details: Details): Field[] {
       return fields
     }
   }
-}
-
-/** How long ago `created` was, in its largest whole unit, as kubectl's age column gives it. */
-function age(created: string) {
-  const elapsed = Date.now() - Date.parse(created)
-  if (Number.isNaN(elapsed)) {
-    return NONE
-  }
-  const seconds = Math.max(0, Math.floor(elapsed / 1000))
-  if (seconds < 60) {
-    return `${seconds}s`
-  }
-  if (seconds < 3600) {
-    return `${Math.floor(seconds / 60)}m`
-  }
-  if (seconds < 86400) {
-    return `${Math.floor(seconds / 3600)}h`
-  }
-  return `${Math.floor(seconds / 86400)}d`
 }
 
 /** The rows the fields take at `columns` wide, each value wrapped beside its label. */
@@ -143,8 +134,10 @@ function layOut(fields: readonly Field[], columns: number) {
   return { rows, labels }
 }
 
-export function createDetailsPane(store: Store): DetailsPane {
+export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   let tab = "status"
+  /** The tabs the node drawn last has. */
+  let tabs = tabsOf(null)
   let offset = 0
   let hasFocus = false
   /** The node drawn last: another one starts at its first field, scrolled to the top. */
@@ -238,6 +231,9 @@ export function createDetailsPane(store: Store): DetailsPane {
       offset = 0
     }
     const details = store.details(selected)
+    tabs = tabsOf(details)
+    // A node without the open tab shows its first, and the open tab comes back with a node that has it.
+    const shown = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
     const title = details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
@@ -246,8 +242,8 @@ export function createDetailsPane(store: Store): DetailsPane {
       {
         id: "details-tabs",
         label: "Details",
-        items: TABS,
-        value: tab,
+        items: tabs,
+        value: shown,
         onValueChange: (value) => {
           tab = value
         },
@@ -256,13 +252,21 @@ export function createDetailsPane(store: Store): DetailsPane {
       },
       (root) => Tabs.List(root, { ...area, rows: 1 }),
     )
-    drawStatus(frame, { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }, details)
+    const body = { ...area, y: area.y + 2, rows: Math.max(0, area.rows - 2) }
+    if (shown === "pods") {
+      // The Status isn't drawn, so it has no focus to give the keys.
+      hasFocus = false
+      pods.draw(frame, body, store.podScopes(selected))
+    } else {
+      pods.stop()
+      drawStatus(frame, body, details)
+    }
   }
 
   return {
     draw,
     open: (next) => {
-      if (!TABS.some((candidate) => candidate.value === next)) {
+      if (!tabs.some((candidate) => candidate.value === next)) {
         return false
       }
       tab = next
