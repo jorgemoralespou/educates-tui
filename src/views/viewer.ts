@@ -21,13 +21,13 @@ import { listContexts } from "../launch.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Sources } from "../sources/sources.ts"
 import { splitNodeId } from "../store/node-id.ts"
-import type { Store } from "../store/store.ts"
+import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { createDetailsPane, type FieldMove } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { type ArrowDirection, createPortalTree } from "./portal-tree.ts"
 import { createStreamPane } from "./stream-pane.ts"
-import { drawStrip, STRIP } from "./strip.ts"
+import { drawStrip } from "./strip.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
@@ -233,7 +233,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   /** The id of the node the details pane shows: the strip's, or the one selected in the tree. */
   function selectedNode() {
-    return stripSelected ? STRIP : tree.selected()
+    return stripSelected ? HEALTH : tree.selected()
   }
 
   /**

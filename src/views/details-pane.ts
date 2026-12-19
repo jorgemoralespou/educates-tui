@@ -2,13 +2,20 @@ import { drawBox, type Frame, type Key, type Rect, ScrollArea, type StyleInput, 
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
-import type { Health, InstallerCondition, InstallerStatus, NodeDetails, SessionCount, Store } from "../store/store.ts"
+import {
+  HEALTH,
+  type Health,
+  type InstallerCondition,
+  type InstallerStatus,
+  type NodeDetails,
+  type SessionCount,
+  type Store,
+} from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
 import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
-import { STRIP } from "./strip.ts"
 import { yamlOf, yamlOfAll, yamlRows } from "./yaml.ts"
 
 /** The details pane's tabs. */
@@ -412,13 +419,13 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       offset = 0
       yamlOffset = 0
     }
-    const strip = selected === STRIP
+    const strip = selected === HEALTH
     const details = strip ? null : store.details(selected)
     const health = strip ? store.health() : null
     tabs = strip ? STRIP_TABS : tabsOf(details)
     // A node without the open tab shows its first, and the open tab comes back with a node that has it.
     shownTab = tabs.some((candidate) => candidate.value === tab) ? tab : "status"
-    const title = strip ? STRIP : details ? `${details.kind} ${details.name}` : "Details"
+    const title = strip ? HEALTH : details ? `${details.kind} ${details.name}` : "Details"
     const inside = drawBox(frame.cells, rect, { title, style: frame.styles.style(frame.theme.muted) })
     const area = { ...inside, x: inside.x + 1, columns: Math.max(0, inside.columns - 2) }
     Tabs.Root(

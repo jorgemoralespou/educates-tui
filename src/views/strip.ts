@@ -3,9 +3,6 @@ import { HEALTH, type Health, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { phaseStyle } from "./phase-style.ts"
 
-/** The strip's node id, which the stream's installer entries relate to. */
-export const STRIP = HEALTH
-
 /**
  * A part that takes the focus, from `Tab` or a click, and draws what its body draws. It has no
  * keys of its own, so every key reaches the app's.
@@ -100,7 +97,7 @@ function drawRuns(frame: Frame, x: number, clip: Rect, runs: readonly Run[]) {
 export function drawStrip(frame: Frame, rect: Rect, context: string, store: Store): boolean {
   const install = store.install()
   let focused = false
-  Strip.Root(frame, { id: "strip", label: STRIP, focusable: install !== "not-installed" }, (root) =>
+  Strip.Root(frame, { id: "strip", label: HEALTH, focusable: install !== "not-installed" }, (root) =>
     Strip.Content(root, rect, (part) => {
       // Read while drawing, so what's drawn after the strip shows this frame's focus.
       focused = part.focused
