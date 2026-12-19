@@ -1,4 +1,4 @@
-import { type Frame, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
+import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
 import { age } from "./age.ts"
@@ -20,6 +20,10 @@ export interface PodsTab {
   stop(): void
   /** Stops the pod watches for good, as the app quits: drawing the tab again starts none. */
   end(): void
+  /** Whether the table of pods has the focus. */
+  focused(): boolean
+  /** Moves the highlighted pod as the arrow key `direction` does, for a key that stands for it. */
+  move(key: Key, direction: "up" | "down"): boolean
 }
 
 /** The cells between two columns. */
@@ -68,10 +72,14 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
   /** The watch of the scopes drawn last, while the tab is open. */
   let watching: { key: string; watch: PodWatch } | null = null
   let ended = false
+  let hasFocus = false
+  let navigate: (key: Key) => boolean = () => false
 
   function stop() {
     watching?.watch.stop()
     watching = null
+    // The table isn't drawn while the tab is closed, so it has no focus to give the keys.
+    hasFocus = false
   }
 
   /** Watches `scopes`, and stops watching any others; null once the tab has ended. */
@@ -110,7 +118,12 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
         // Letters are the app's keys, not a search of the pods.
         typeahead: false,
       },
-      (root) => Table.Content(root, table),
+      (root) => {
+        // Read while drawing, so the help line drawn after the pane shows this frame's focus.
+        hasFocus = root.focusWithin
+        navigate = (key) => root.api.navigate(key)
+        Table.Content(root, table)
+      },
     )
     if (rows.length === 0 && watch?.listed()) {
       text(frame, table.x, table.y + 1, "No pods.", frame.theme.muted, table)
@@ -124,5 +137,7 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
       ended = true
       stop()
     },
+    focused: () => hasFocus,
+    move: (key, direction) => navigate({ ...key, name: direction, base: direction, text: "" }),
   }
 }

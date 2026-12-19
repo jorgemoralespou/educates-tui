@@ -38,6 +38,8 @@ const DIALOG = "dialog"
 const TREE = "tree"
 /** The scope of the keys that work while the details pane has the focus. */
 const DETAILS = "details"
+/** The scope of the keys that work while the Pods tab's table has the focus. */
+const PODS = "pods"
 
 /** The tree's moves, by the action of the keys that stand for them. */
 const MOVES = new Map<string, Direction>([
@@ -45,6 +47,12 @@ const MOVES = new Map<string, Direction>([
   ["down", "down"],
   ["expand", "right"],
   ["collapse", "left"],
+])
+
+/** The Pods table's moves, by the action of the keys that stand for them. */
+const POD_MOVES = new Map<string, "up" | "down">([
+  ["previous-pod", "up"],
+  ["next-pod", "down"],
 ])
 
 /** The moves of the details pane's highlighted field, by the action of the keys that stand for them. */
@@ -71,6 +79,9 @@ const keymap = createKeymap([
   { keys: ["down", "j"], action: "next-field", description: "next field", scope: DETAILS },
   { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
   { keys: "end", action: "last-field", description: "last field", scope: DETAILS },
+  // The table takes the arrows itself; the letters reach the app, which moves the table with them.
+  { keys: ["up", "k"], action: "previous-pod", description: "previous pod", scope: PODS },
+  { keys: ["down", "j"], action: "next-pod", description: "next pod", scope: PODS },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
@@ -119,6 +130,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (move) {
       return tree.move(key, move)
     }
+    const podMove = action === null ? undefined : POD_MOVES.get(action)
+    if (podMove) {
+      return pods.move(key, podMove)
+    }
     const fieldMove = action === null ? undefined : FIELD_MOVES.get(action)
     if (fieldMove) {
       return details.move(fieldMove)
@@ -147,11 +162,14 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (tree.focused()) {
       return TREE
     }
+    if (pods.focused()) {
+      return PODS
+    }
     return details.focused() ? DETAILS : undefined
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS]))
+    const rows = helpRows(keymap.help([DIALOG, TREE, DETAILS, PODS]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -188,6 +206,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (options.store.install() === "not-installed") {
       // Without an Educates 4 install there is nothing to detail: the tree's message takes the explorer.
       tree.draw(frame, drawBox(frame.cells, explorer, { title: "Explorer", style: muted }))
+      pods.stop()
     } else {
       const [treePane, detailsPane] = split(explorer, "columns", [{ percent: 40, min: 30 }, { grow: 1 }])
       if (treePane && detailsPane) {

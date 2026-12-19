@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { createTestApp } from "tui"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario, recordedFailure, type Scenario } from "../runner/scenario.ts"
+import { flush, notInstalled, playScenario, recordedFailure, type Scenario } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -218,6 +218,19 @@ describe("the Pods tab", () => {
     assert.deepEqual(running(runner), [])
   })
 
+  test("stops its watches when the details pane goes with the context's Educates 4 install", async () => {
+    const { app, runner, scenario } = await open("healthy-install")
+    press(app, "j", "3")
+    await flush()
+    assert.equal(running(runner).length, 1)
+
+    const missing = notInstalled("educatesclusterconfigs.config.educates.dev")
+    scenario.cue("watch.educatesclusterconfigs").fail(missing.stderr, missing.code)
+    await flush()
+    assert.ok(app.find("This context has no Educates 4 install."))
+    assert.deepEqual(running(runner), [])
+  })
+
   test("stops its watches when the selection moves, and watches the new node's", async () => {
     const { app, runner, scenario } = await open("healthy-install")
     press(app, "j", "3")
@@ -310,5 +323,52 @@ describe("the Pods tab", () => {
     t.mock.timers.tick(30_000)
     await flush()
     assert.equal(runner.started.filter((line) => line === list).length, 1)
+  })
+
+  test("takes the focus with Tab, moves its highlight with j and k, and names its keys", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T17:00:00Z") })
+    const { app, scenario } = await open("healthy-install")
+    press(app, "j", "3")
+    await flush()
+    const recorded = scenario.documents.find((document) => document.watch === "watch.pods.solo-io-ui")?.value
+    assert.ok(recorded)
+    const name = "training-portal-997bdb7b4-zx8wq"
+    scenario.print("watch.pods.solo-io-ui", {
+      type: "ADDED",
+      object: { ...recorded.object, metadata: { ...recorded.object.metadata, name } },
+    })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    const highlighted = () => {
+      const x = detailsColumn(app) + 2
+      return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
+    }
+    assert.ok(help().startsWith("k move up"), help())
+
+    app.press("tab")
+    assert.ok(help().startsWith("k previous pod · j next pod · ? help"), help())
+    assert.ok(help().endsWith("1 Status tab · 3 Pods tab"), help())
+    assert.deepEqual(highlighted(), ["training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d"])
+    app.press("j")
+    assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
+    app.press("k")
+    assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-cwnl7 /)
+    app.press("down")
+    assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
+    assert.equal(title(app), "TrainingPortal solo-io", "j and k leave the tree where it is")
+
+    app.press("tab")
+    assert.ok(help().startsWith("k move up"), help())
+  })
+
+  test("lists 3 and its keys in the full help", async () => {
+    const { app } = await open("healthy-install")
+    app.press("?")
+    const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
+    for (const row of ["3 Pods tab", "up, k previous pod", "down, j next pod"]) {
+      assert.ok(
+        lines.some((line) => line.includes(row)),
+        `the full help lists "${row}"`,
+      )
+    }
   })
 })
