@@ -1,7 +1,8 @@
 /**
- * The one module that starts subprocesses: `kubectl` watches and one-shot calls, and the
- * clipboard and open-URL commands. Everything above it talks to a `ProcessRunner`, so tests swap
- * in the fake runner.
+ * The seam every subprocess the app runs starts through: `kubectl` watches and one-shot calls, and
+ * the clipboard and open-URL commands. The app talks only to a `ProcessRunner`, so tests swap in
+ * the fake runner. The fixture capture script, a developer tool outside the app, runs kubectl
+ * itself.
  */
 
 /** How a process ended. */
