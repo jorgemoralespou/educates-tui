@@ -1,4 +1,5 @@
 import type { ProcessRunner } from "../runner/process-runner.ts"
+import type { WatchState } from "../store/store.ts"
 import { type ContainerStatus, type Pod, parsePodEvent, parsePodList } from "./kube.ts"
 import { createWatches } from "./sources.ts"
 
@@ -40,6 +41,8 @@ export interface PodWatch {
   pods(): PodSummary[]
   /** Whether every scope's pods have been listed. */
   listed(): boolean
+  /** kubectl's error, on one line, while a scope's watch is retrying after it. */
+  error(): string | undefined
   /** Stops every list and watch, and starts no more. */
   stop(): void
 }
@@ -80,6 +83,7 @@ export function watchPods(options: PodWatchOptions): PodWatch {
   const watches = createWatches(options.runner, options.context)
   const held = scopes.map(() => new Map<string, Pod>())
   const listed = scopes.map(() => false)
+  const states: WatchState[] = scopes.map(() => ({ state: "starting" }))
 
   scopes.forEach((scope, at) => {
     const pods = held[at] ?? new Map<string, Pod>()
@@ -109,7 +113,13 @@ export function watchPods(options: PodWatchOptions): PodWatch {
         }
         onChange()
       },
-      state: () => {},
+      state: (state) => {
+        states[at] = state
+        // A watch starts while the tab is drawn, with nothing new to draw.
+        if (state.state !== "starting") {
+          onChange()
+        }
+      },
     })
   })
 
@@ -121,6 +131,14 @@ export function watchPods(options: PodWatchOptions): PodWatch {
           .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
       ),
     listed: () => listed.every((done) => done),
+    error: () => {
+      for (const state of states) {
+        if (state.state === "retrying") {
+          return state.error
+        }
+      }
+      return undefined
+    },
     stop: () => watches.stop(),
   }
 }

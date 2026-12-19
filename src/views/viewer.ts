@@ -132,6 +132,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (action === "help") {
       helpOpen = !helpOpen
     } else if (action === "quit") {
+      // A pod watch waiting to try again would start once more after the runner stopped it.
+      pods.end()
       options.runner.stopAll()
       options.quit()
     } else {

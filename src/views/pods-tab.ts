@@ -1,7 +1,8 @@
-import { type Frame, type Rect, Table, type TableColumn, type TableRow, text, widthOf } from "tui"
+import { type Frame, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
 import { age } from "./age.ts"
+import { phaseStyle } from "./phase-style.ts"
 
 export interface PodsTabOptions {
   runner: ProcessRunner
@@ -17,6 +18,8 @@ export interface PodsTab {
   draw(frame: Frame, rect: Rect, scopes: readonly PodScope[]): void
   /** Stops the pod watches: the tab is closed. Drawing it again starts them again. */
   stop(): void
+  /** Stops the pod watches for good, as the app quits: drawing the tab again starts none. */
+  end(): void
 }
 
 /** The cells between two columns. */
@@ -64,19 +67,23 @@ function columnsFor(rows: readonly TableRow[], room: number): TableColumn[] {
 export function createPodsTab(options: PodsTabOptions): PodsTab {
   /** The watch of the scopes drawn last, while the tab is open. */
   let watching: { key: string; watch: PodWatch } | null = null
+  let ended = false
 
   function stop() {
     watching?.watch.stop()
     watching = null
   }
 
-  /** Watches `scopes`, and stops watching any others. */
+  /** Watches `scopes`, and stops watching any others; null once the tab has ended. */
   function follow(scopes: readonly PodScope[]) {
     const key = keyOf(scopes)
     if (watching?.key === key) {
       return watching.watch
     }
     stop()
+    if (ended) {
+      return null
+    }
     const watch = watchPods({ runner: options.runner, context: options.context, scopes, onChange: options.redraw })
     watching = { key, watch }
     return watch
@@ -84,24 +91,38 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
 
   function draw(frame: Frame, rect: Rect, scopes: readonly PodScope[]) {
     const watch = follow(scopes)
-    const rows = watch.pods().map((pod) => ({ value: `${pod.namespace}/${pod.name}`, cells: cellsOf(pod) }))
+    const error = watch?.error()
+    // A watch that is retrying says why on the tab's last row.
+    const table = error === undefined ? rect : { ...rect, rows: Math.max(0, rect.rows - 1) }
+    if (error !== undefined && rect.rows > 0) {
+      const line = truncate(`! ${error}`, rect.columns)
+      text(frame, rect.x, rect.y + rect.rows - 1, line, phaseStyle(frame.theme, "failed"), rect)
+    }
+    const rows = (watch?.pods() ?? []).map((pod) => ({ value: `${pod.namespace}/${pod.name}`, cells: cellsOf(pod) }))
     Table.Root(
       frame,
       {
         id: "pods",
         label: "Pods",
-        columns: columnsFor(rows, rect.columns),
+        columns: columnsFor(rows, table.columns),
         rows,
         spacing: { columnGap: GAP },
         // Letters are the app's keys, not a search of the pods.
         typeahead: false,
       },
-      (root) => Table.Content(root, rect),
+      (root) => Table.Content(root, table),
     )
-    if (rows.length === 0 && watch.listed()) {
-      text(frame, rect.x, rect.y + 1, "No pods.", frame.theme.muted, rect)
+    if (rows.length === 0 && watch?.listed()) {
+      text(frame, table.x, table.y + 1, "No pods.", frame.theme.muted, table)
     }
   }
 
-  return { draw, stop }
+  return {
+    draw,
+    stop,
+    end: () => {
+      ended = true
+      stop()
+    },
+  }
 }

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 import { createTestApp } from "tui"
-import { createFakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario, type Scenario } from "../runner/scenario.ts"
+import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
+import { flush, playScenario, recordedFailure, type Scenario } from "../runner/scenario.ts"
 import { startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
@@ -39,6 +39,14 @@ function listAndWatch(scenario: Scenario, ...args: string[]) {
     scenario.line(["get", ...args, "-o", "json"]),
     scenario.line(["get", ...args, "--watch", "--output-watch-events", "-o", "json"]),
   ]
+}
+
+/** The pod lists and watches running. */
+function running(runner: FakeRunner) {
+  return runner
+    .running()
+    .map((handle) => [handle.command, ...handle.args].join(" "))
+    .filter((line) => line.includes(" get pods "))
 }
 
 /** Presses each key in turn. */
@@ -196,5 +204,111 @@ describe("the Pods tab", () => {
 
     scenario.print("watch.pods.solo-io-ui", { type: "DELETED", object: crashing })
     assert.equal(pane(app)[3], "No pods.")
+  })
+
+  test("stops its watches when the tab closes", async () => {
+    const { app, runner, scenario } = await open("healthy-install")
+    press(app, "j", "3")
+    await flush()
+    const [, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
+    assert.ok(running(runner).includes(watch ?? ""), "the portal's pods are watched")
+
+    app.press("1")
+    assert.ok(runner.stopped.includes(watch ?? ""), "the watch is stopped")
+    assert.deepEqual(running(runner), [])
+  })
+
+  test("stops its watches when the selection moves, and watches the new node's", async () => {
+    const { app, runner, scenario } = await open("healthy-install")
+    press(app, "j", "3")
+    await flush()
+    const [, portal] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
+    const [, environment] = listAndWatch(scenario, "pods", "-n", "solo-io-w01")
+
+    app.press("j")
+    await flush()
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
+    assert.ok(runner.stopped.includes(portal ?? ""), "the portal's watch is stopped")
+    assert.deepEqual(running(runner), [environment])
+
+    press(app, "k", "k")
+    assert.equal(title(app), "Details")
+    assert.ok(runner.stopped.includes(environment ?? ""), "the Portals root has no pods to watch")
+    assert.deepEqual(running(runner), [])
+  })
+
+  test("stops a deleted session's watches when the selection moves to its environment", async () => {
+    const { app, runner, scenario } = await open("session-lifecycle")
+    const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    scenario.releaseThrough((document) => document === sessions[0])
+    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "3")
+    await flush()
+    assert.equal(running(runner).length, 2, "the session's two scopes are watched")
+
+    scenario.releaseThrough((document) => document.value.type === "DELETED")
+    await flush()
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
+    const [, workshop] = listAndWatch(
+      scenario,
+      "pods",
+      "-n",
+      "solo-io-w05",
+      "-l",
+      "training.educates.dev/session.name=solo-io-w05-7ctf",
+    )
+    const [, own] = listAndWatch(scenario, "pods", "-n", "solo-io-w05-7ctf")
+    assert.ok(runner.stopped.includes(workshop ?? "") && runner.stopped.includes(own ?? ""))
+    assert.deepEqual(running(runner), [listAndWatch(scenario, "pods", "-n", "solo-io-w05")[1]])
+  })
+
+  test("stops its watches when the app quits", async () => {
+    const { app, runner, scenario, quits } = await open("healthy-install")
+    press(app, "j", "3")
+    await flush()
+    app.press("q")
+    assert.equal(quits(), 1)
+    assert.ok(runner.stopped.includes(listAndWatch(scenario, "pods", "-n", "solo-io-ui")[1] ?? ""))
+    assert.deepEqual(running(runner), [])
+  })
+
+  test("tries a failed pod list again after a backoff, and says why while it waits", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-19T17:00:00Z") })
+    const { app, runner, scenario } = await open("healthy-install")
+    const [list, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
+    const lost = recordedFailure("failing-watch", "list-before.trainingportals")
+    runner.on(list ?? "").fails(lost.stderr, lost.code)
+    press(app, "j", "3")
+    await flush()
+    const refused = "The connection to the server 127.0.0.1:1 was refused"
+    assert.ok(
+      pane(app).some((row) => row.includes(refused)),
+      "the tab shows kubectl's error",
+    )
+
+    // The server is back by the next try.
+    playScenario(runner, "healthy-install")
+    t.mock.timers.tick(999)
+    await flush()
+    assert.equal(runner.started.filter((line) => line === list).length, 1, "no retry before a second")
+    t.mock.timers.tick(1)
+    await flush()
+    assert.equal(runner.started.filter((line) => line === list).length, 2)
+    assert.ok(running(runner).includes(watch ?? ""))
+    assert.ok(!pane(app).some((row) => row.includes(refused)), "the error is gone")
+    assert.match(pane(app)[3] ?? "", /^training-portal-997bdb7b4-cwnl7 Running/)
+  })
+
+  test("tries a failed pod list no more once the app quits", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const { app, runner, scenario } = await open("healthy-install")
+    const [list] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
+    const lost = recordedFailure("failing-watch", "list-before.trainingportals")
+    runner.on(list ?? "").fails(lost.stderr, lost.code)
+    press(app, "j", "3")
+    await flush()
+    app.press("q")
+    t.mock.timers.tick(30_000)
+    await flush()
+    assert.equal(runner.started.filter((line) => line === list).length, 1)
   })
 })
