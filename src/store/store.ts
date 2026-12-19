@@ -8,7 +8,7 @@ import {
   type WatchEvent,
 } from "../sources/kube.ts"
 import type { PodScope } from "../sources/pods.ts"
-import { NONE } from "../words.ts"
+import { NONE, plural } from "../words.ts"
 import { withoutInlineSecrets } from "./inline-secrets.ts"
 import { conditionGroup, type PhaseGroup, phaseGroup } from "./phase.ts"
 
@@ -543,10 +543,6 @@ const HELD_KINDS: Record<EducatesKind, true> = {
   LookupService: true,
 }
 const KINDS = Object.keys(HELD_KINDS) as EducatesKind[]
-
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`
-}
 
 /** A session's namespace, `<environment>-<spec.session.id>`, when it has both. */
 function sessionNamespace(session: KubeObject) {

@@ -8,7 +8,7 @@ import {
   WITHOUT_PORTAL,
   WORKSHOPS_ROOT,
 } from "../store/store.ts"
-import { NONE } from "../words.ts"
+import { NONE, plural } from "../words.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** What the tree calls a node that isn't a resource: a root, or the group. Any other id is its own name. */
@@ -46,10 +46,6 @@ export interface PortalTree {
   focused(): boolean
   /** The id of the node the highlight is on: the selected node. */
   selected(): string
-}
-
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`
 }
 
 /**
