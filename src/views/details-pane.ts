@@ -3,7 +3,7 @@ import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
 import type { Details, SessionCount, Store } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
-import { yamlOf } from "./yaml.ts"
+import { yamlOf, yamlRows } from "./yaml.ts"
 
 /** The details pane's tabs. Events and Pods come later. */
 const TABS = [
@@ -239,8 +239,8 @@ export function createDetailsPane(store: Store): DetailsPane {
   }
 
   function drawYaml(frame: Frame, area: Rect, object: KubeObject | null) {
-    const yaml = object ? yamlOf(object) : ""
-    const rows = (yaml.endsWith("\n") ? yaml.slice(0, -1) : yaml).split("\n")
+    // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
+    const rows = object ? yamlRows(yamlOf(object), area.columns - 1) : []
     ScrollArea.Root(
       frame,
       {

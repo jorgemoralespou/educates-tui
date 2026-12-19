@@ -77,7 +77,7 @@ const WHOLE = { columns: 2400, rows: 200 }
 
 describe("the YAML tab", () => {
   test("4 opens it, showing the selected portal as kubectl prints it", async () => {
-    const { app } = await open("healthy-install", { columns: 120, rows: 160 })
+    const { app } = await open("healthy-install", { columns: 120, rows: 240 })
     app.press("j")
     app.press("4")
     const tab = app.find("YAML")
@@ -184,5 +184,33 @@ describe("the YAML tab", () => {
     const { app } = await open("healthy-install")
     app.press("4")
     assert.equal(tabRows(app)[0], "Select a portal, an environment or a session to see its YAML.")
+  })
+
+  test("wraps a long line at the pane's edge, its rest two columns in from its indentation", async () => {
+    const { app, scenario } = await open("healthy-install", { columns: 120, rows: 240 })
+    const recorded = listed("healthy-install", "trainingportals", "solo-io")
+    const message = "Workshop lab-a01-llm-consumption is not available, so no session of it can start yet."
+    scenario.print("watch.trainingportals", {
+      type: "MODIFIED",
+      object: {
+        ...recorded,
+        metadata: { ...recorded.metadata, resourceVersion: "1" },
+        status: { educates: { ...recorded.status?.educates, message } },
+      },
+    })
+    app.press("j")
+    app.press("4")
+    const rows = tabRows(app)
+    // The pane is 72 columns: 67 inside its border, its padding and the scroll bar's column.
+    assert.deepEqual(rows.slice(4, 7), [
+      "    kopf.zalando.org/last-handled-configuration: |",
+      '      {"spec":{"portal":{"logo":"/static/workshops/theme/logo.svg',
+      '        ","registration":{"enabled":false,"type":"one-step"},"sessi',
+    ])
+    const at = rows.findIndex((row) => row.startsWith("    message:"))
+    assert.deepEqual(rows.slice(at, at + 2), [
+      "    message: Workshop lab-a01-llm-consumption is not available,",
+      "      so no session of it can start yet.",
+    ])
   })
 })
