@@ -133,8 +133,8 @@ describe("the store's stream", () => {
     assert.deepEqual(
       since().map((entry) => [entry.time, entry.source, line(entry), entry.group, entry.nodes]),
       [
-        [0, "watch", `TrainingPortal watch failed: ${error} · retrying in 1s`, "failed", ["Health"]],
-        [1000, "watch", `TrainingPortal retry 1 failed: ${error} · retrying in 2s`, "failed", ["Health"]],
+        [0, "watch", `TrainingPortal watch failed, retrying in 1s: ${error}`, "failed", ["Health"]],
+        [1000, "watch", `TrainingPortal retry 1 failed, retrying in 2s: ${error}`, "failed", ["Health"]],
         [3000, "watch", "TrainingPortal watch recovered", "ready", ["Health"]],
       ],
     )
@@ -166,7 +166,7 @@ describe("the store's stream", () => {
     mock.timers.tick(1000)
     await flush()
     assert.deepEqual(since().slice(before).map(line), [
-      `WorkshopSession watch failed: ${lost.stderr.trim().split("\n").at(-1)} · retrying in 1s`,
+      `WorkshopSession watch failed, retrying in 1s: ${lost.stderr.trim().split("\n").at(-1)}`,
       "WorkshopSession watch recovered",
       "WorkshopSession solo-io-w05-gone deleted",
       "WorkshopSession solo-io-w05-7ctf phase Allocating → Allocated",

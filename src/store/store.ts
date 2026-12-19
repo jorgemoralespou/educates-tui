@@ -526,7 +526,8 @@ export function createStore(context = ""): Store {
       const failed = failures.get(kind) ?? 0
       const wait = Math.max(0, Math.round((state.nextAttempt - Date.now()) / 1000))
       const what = failed === 0 ? "watch failed" : `retry ${failed} failed`
-      entry(`${what}: ${state.error} · retrying in ${wait}s`, "failed")
+      // The wait comes before kubectl's error, which can be long enough to be cut where the pane ends.
+      entry(`${what}, retrying in ${wait}s: ${state.error}`, "failed")
       failures.set(kind, failed + 1)
     } else if (state.state === "live" && failures.has(kind)) {
       recovered(kind)
