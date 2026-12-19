@@ -252,7 +252,7 @@ describe("o opens", () => {
 })
 
 /** The fake password of the hand-made admin credentials Secret, decoded. */
-const PASSWORD = "fixture-admin-password"
+const PASSWORD = "fixture-admin-password" // betterleaks:allow
 /** The same password as the Secret holds it. */
 const ENCODED = "Zml4dHVyZS1hZG1pbi1wYXNzd29yZA=="
 
