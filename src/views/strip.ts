@@ -1,5 +1,6 @@
 import { definePrimitive, type Frame, type Rect, type StyleInput, type Theme, text, truncate, widthOf } from "tui"
-import { HEALTH, type Health, type Store } from "../store/store.ts"
+import type { Health } from "../store/installer.ts"
+import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { phaseStyle } from "./phase-style.ts"
 

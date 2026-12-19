@@ -2,15 +2,8 @@ import { drawBox, type Frame, type Key, type Rect, ScrollArea, type StyleInput, 
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
-import {
-  HEALTH,
-  type Health,
-  type InstallerCondition,
-  type InstallerStatus,
-  type NodeDetails,
-  type SessionCount,
-  type Store,
-} from "../store/store.ts"
+import type { Health, InstallerCondition, InstallerStatus } from "../store/installer.ts"
+import { HEALTH, type NodeDetails, type SessionCount, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
 import type { VerticalArrow } from "./arrows.ts"
