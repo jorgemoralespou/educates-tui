@@ -68,11 +68,6 @@ export interface Watches {
   stop(): void
 }
 
-/** Whether a process ended because it was stopped, rather than by itself. */
-function wasStopped(exit: ProcessExit) {
-  return exit.code === null && !exit.notFound
-}
-
 /** kubectl's error, on one line: the last line of its stderr, where it says what went wrong. */
 function errorOf(exit: ProcessExit) {
   if (exit.notFound) {
@@ -82,7 +77,8 @@ function errorOf(exit: ProcessExit) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "")
-  return lines[lines.length - 1] ?? `kubectl exited with code ${exit.code}`
+  const ended = exit.code === null ? "kubectl was killed by a signal" : `kubectl exited with code ${exit.code}`
+  return lines[lines.length - 1] ?? ended
 }
 
 /**
@@ -140,7 +136,7 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
       const documents: string[] = []
       const listed = createDocumentSplitter((document) => documents.push(document))
       const list = await kubectl(["get", ...args, "-o", "json"], (chunk) => listed.push(chunk)).exited
-      if (stopped || wasStopped(list)) {
+      if (stopped || list.stopped) {
         return
       }
       if (list.code !== 0) {
@@ -157,7 +153,7 @@ export function createWatches(runner: ProcessRunner, context: string): Watches {
       )
       sink.state({ state: "live" })
       const exit = await watching.exited
-      if (stopped || wasStopped(exit)) {
+      if (stopped || exit.stopped) {
         return
       }
       if (exit.code === 0) {

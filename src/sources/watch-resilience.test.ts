@@ -169,6 +169,20 @@ describe("the watches", () => {
     )
   })
 
+  test("a watch a signal kills from outside retries as a failure does, with a fresh list", async () => {
+    const { store, watch, lists } = await healthy()
+    watch.kill()
+    await flush()
+    assert.deepEqual(stateOf(store, "TrainingPortal"), {
+      state: "retrying",
+      error: "kubectl was killed by a signal",
+      nextAttempt: 1000,
+    })
+    await tick(1000)
+    assert.equal(lists(), 2)
+    assert.deepEqual(stateOf(store, "TrainingPortal"), { state: "live" })
+  })
+
   test("a watch kubectl ends cleanly starts over at once with a fresh list, and isn't a failure", async () => {
     const { store, watch, lists } = await healthy()
     const lost = recordedFailure("failing-watch", "watch.trainingportals")

@@ -10,7 +10,7 @@ describe("the fake process runner", () => {
     const handle = runner.start("kubectl", ["config", "current-context"], {
       onStdout: (chunk) => (stdout += chunk),
     })
-    assert.deepEqual(await handle.exited, { code: 0, stderr: "", notFound: false })
+    assert.deepEqual(await handle.exited, { code: 0, stderr: "", notFound: false, stopped: false })
     assert.equal(stdout, "kind-educates\n")
     assert.deepEqual(runner.started, ["kubectl config current-context"])
   })
@@ -23,6 +23,7 @@ describe("the fake process runner", () => {
       code: 1,
       stderr: "error: current-context is not set\n",
       notFound: false,
+      stopped: false,
     })
   })
 
@@ -39,7 +40,7 @@ describe("the fake process runner", () => {
     assert.deepEqual(runner.running(), [watch])
 
     cue.end()
-    assert.deepEqual(await watch.exited, { code: 0, stderr: "", notFound: false })
+    assert.deepEqual(await watch.exited, { code: 0, stderr: "", notFound: false, stopped: false })
   })
 
   test("fails a cued process with stderr and an exit code", async () => {
@@ -51,7 +52,17 @@ describe("the fake process runner", () => {
       code: 1,
       stderr: "error: the server has asked for the client to provide credentials\n",
       notFound: false,
+      stopped: false,
     })
+  })
+
+  test("ends a cued process as a signal from outside does, with no exit code", async () => {
+    const runner = createFakeRunner()
+    const cue = runner.on("kubectl get workshops --watch").cue()
+    const watch = runner.start("kubectl", ["get", "workshops", "--watch"])
+    cue.kill()
+    assert.deepEqual(await watch.exited, { code: null, stderr: "", notFound: false, stopped: false })
+    assert.deepEqual(runner.stopped, [])
   })
 
   test("never answers a command line that hangs, until it is stopped", async () => {
@@ -63,7 +74,8 @@ describe("the fake process runner", () => {
     assert.deepEqual(runner.running(), [watch])
 
     watch.stop()
-    assert.deepEqual(await watch.exited, { code: null, stderr: "", notFound: false })
+    // As kubectl ends on the SIGTERM a stop sends.
+    assert.deepEqual(await watch.exited, { code: 1, stderr: "", notFound: false, stopped: true })
     assert.deepEqual(runner.running(), [])
     assert.deepEqual(runner.stopped, ["kubectl get workshops --watch"])
   })
@@ -89,7 +101,7 @@ describe("the fake process runner", () => {
     const runner = createFakeRunner()
     runner.on("kubectl config current-context").missing()
     const handle = runner.start("kubectl", ["config", "current-context"])
-    assert.deepEqual(await handle.exited, { code: null, stderr: "", notFound: true })
+    assert.deepEqual(await handle.exited, { code: null, stderr: "", notFound: true, stopped: false })
   })
 
   test("records the text written to each command's stdin", async () => {

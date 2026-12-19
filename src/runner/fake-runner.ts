@@ -30,6 +30,8 @@ export interface Cue {
   end(): void
   /** Writes `stderr` and exits with `code`. */
   fail(stderr: string, code: number): void
+  /** Ends as a process a signal from outside the app kills: with no exit code. */
+  kill(): void
 }
 
 export interface FakeRunner extends ProcessRunner {
@@ -88,7 +90,8 @@ export function createFakeRunner(): FakeRunner {
           if (running.includes(fake)) {
             stopped.push(line)
             log.push(`stop ${line}`)
-            fake.end({ code: null, stderr: "", notFound: false })
+            // As kubectl does on the SIGTERM a stop sends.
+            fake.end({ code: 1, stderr: "", notFound: false, stopped: true })
           }
         },
       },
@@ -106,11 +109,11 @@ export function createFakeRunner(): FakeRunner {
     queueMicrotask(() => {
       if (script.kind === "returns") {
         fake.print(script.stdout)
-        fake.end({ code: 0, stderr: "", notFound: false })
+        fake.end({ code: 0, stderr: "", notFound: false, stopped: false })
       } else if (script.kind === "fails") {
-        fake.end({ code: script.code, stderr: script.stderr, notFound: false })
+        fake.end({ code: script.code, stderr: script.stderr, notFound: false, stopped: false })
       } else if (script.kind === "missing") {
-        fake.end({ code: null, stderr: "", notFound: true })
+        fake.end({ code: null, stderr: "", notFound: true, stopped: false })
       }
     })
     return fake.handle
@@ -149,8 +152,9 @@ export function createFakeRunner(): FakeRunner {
         scripts.set(line, { kind: "cue" })
         return {
           print: (stdout) => newest(line).print(stdout),
-          end: () => newest(line).end({ code: 0, stderr: "", notFound: false }),
-          fail: (stderr, code) => newest(line).end({ code, stderr, notFound: false }),
+          end: () => newest(line).end({ code: 0, stderr: "", notFound: false, stopped: false }),
+          fail: (stderr, code) => newest(line).end({ code, stderr, notFound: false, stopped: false }),
+          kill: () => newest(line).end({ code: null, stderr: "", notFound: false, stopped: false }),
         }
       },
       missing: () => {

@@ -6,12 +6,17 @@
 
 /** How a process ended. */
 export interface ProcessExit {
-  /** The exit code, or null when the process didn't exit by itself: a signal ended it. */
+  /** The exit code, or null when a signal ended the process. */
   code: number | null
   /** Everything the process wrote to stderr. */
   stderr: string
   /** True when the command isn't on the PATH, so no process started. */
   notFound: boolean
+  /**
+   * True when the runner stopped the process, through its handle's `stop` or `stopAll`. Its code
+   * is then what the command gives on SIGTERM: null for most, 1 for kubectl.
+   */
+  stopped: boolean
 }
 
 export interface StartOptions {

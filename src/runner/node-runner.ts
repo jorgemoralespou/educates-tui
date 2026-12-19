@@ -23,6 +23,8 @@ export function createNodeRunner(): ProcessRunner {
       stderr += chunk
     })
     let ended = false
+    /** Whether `stop` asked the process to end. */
+    let stopping = false
     const exited = new Promise<ProcessExit>((resolve) => {
       const end = (exit: ProcessExit) => {
         if (ended) {
@@ -32,11 +34,11 @@ export function createNodeRunner(): ProcessRunner {
         running.splice(running.indexOf(handle), 1)
         resolve(exit)
       }
-      child.on("close", (code: number | null) => end({ code, stderr, notFound: false }))
+      child.on("close", (code: number | null) => end({ code, stderr, notFound: false, stopped: stopping }))
       // A process that can't start emits `error` instead: ENOENT when the command isn't found.
       child.on("error", (error: NodeJS.ErrnoException) => {
         const notFound = error.code === "ENOENT"
-        end({ code: null, stderr: notFound ? "" : error.message, notFound })
+        end({ code: null, stderr: notFound ? "" : error.message, notFound, stopped: stopping })
       })
     })
     const handle: ProcessHandle = {
@@ -45,6 +47,7 @@ export function createNodeRunner(): ProcessRunner {
       exited,
       stop: () => {
         if (!ended) {
+          stopping = true
           child.kill()
         }
       },

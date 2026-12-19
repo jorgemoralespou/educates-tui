@@ -19,7 +19,7 @@ describe("the Node process runner", () => {
     )
     const exit = await handle.exited
     assert.deepEqual(chunks, ["first", "second"])
-    assert.deepEqual(exit, { code: 3, stderr: "it broke", notFound: false })
+    assert.deepEqual(exit, { code: 3, stderr: "it broke", notFound: false, stopped: false })
   })
 
   test("writes the stdin text to the process and closes its stdin", async () => {
@@ -63,7 +63,8 @@ describe("the Node process runner", () => {
     assert.deepEqual(runner.running(), [forever])
 
     forever.stop()
-    assert.equal((await forever.exited).code, null)
+    const exit = await forever.exited
+    assert.deepEqual([exit.code, exit.stopped], [null, true])
     assert.deepEqual(runner.running(), [])
   })
 
@@ -85,7 +86,7 @@ describe("the Node process runner", () => {
   test("reports a command that isn't on the PATH", async () => {
     const runner = createNodeRunner()
     const handle = runner.start("educates-tui-no-such-command", ["--version"])
-    assert.deepEqual(await handle.exited, { code: null, stderr: "", notFound: true })
+    assert.deepEqual(await handle.exited, { code: null, stderr: "", notFound: true, stopped: false })
     assert.deepEqual(runner.running(), [])
   })
 })
