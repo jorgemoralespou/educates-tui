@@ -1,6 +1,26 @@
-import { type Frame, type Rect, text, widthOf } from "tui"
-import type { Store } from "../store/store.ts"
+import { type Frame, type Rect, type StyleInput, type Theme, text, truncate, widthOf } from "tui"
+import type { Health, Store } from "../store/store.ts"
 import { phaseStyle } from "./phase-style.ts"
+
+/** What a missing value shows. */
+const NONE = "–"
+
+/** The strip's short names of EducatesClusterConfig's service conditions and of the platform's components. */
+const NAMES = new Map<string, string>([
+  ["CertificatesReady", "certs"],
+  ["IngressReady", "ingress"],
+  ["DNSReady", "dns"],
+  ["PolicyEnforcementReady", "policy"],
+  ["SecretsManager", "secrets"],
+  ["SessionManager", "sessions"],
+  ["LookupService", "lookup"],
+])
+
+/** A run of the strip's text, in its style. */
+interface Run {
+  text: string
+  style?: StyleInput
+}
 
 /** The mark the strip ends with while any watch is retrying, or "" while none is. */
 function retryMark(store: Store) {
@@ -9,18 +29,73 @@ function retryMark(store: Store) {
 }
 
 /**
- * Draws the strip: the context in view, whether it has no Educates 4 install, and at its right end
- * the mark of any watch retrying.
+ * What the strip says of the installer resources: EducatesClusterConfig's phase, its mode and its
+ * service conditions, then SecretsManager, SessionManager and LookupService, each in the colour
+ * of its condition, and "–" for a resource the cluster doesn't hold.
+ */
+function healthRuns(theme: Theme, health: Health): Run[] {
+  const separator = { text: " · ", style: theme.muted }
+  const space = { text: " " }
+  const [config, ...components] = health.resources
+  const runs: Run[] = [separator, { text: "cluster ", style: theme.muted }]
+  if (config?.object) {
+    runs.push({ text: config.phase ?? NONE, style: phaseStyle(theme, config.phase ? config.group : "unknown") })
+    if (health.mode !== undefined) {
+      runs.push(space, { text: health.mode })
+    }
+  } else {
+    runs.push({ text: NONE, style: theme.muted })
+  }
+  runs.push(separator)
+  health.services.forEach((service, at) => {
+    if (at > 0) {
+      runs.push(space)
+    }
+    runs.push({ text: NAMES.get(service.type) ?? service.type, style: phaseStyle(theme, service.group) })
+  })
+  runs.push(separator)
+  components.forEach((component, at) => {
+    if (at > 0) {
+      runs.push(space)
+    }
+    runs.push({ text: NAMES.get(component.kind) ?? component.kind, style: phaseStyle(theme, component.group) })
+    if (!component.object) {
+      runs.push(space, { text: NONE, style: theme.muted })
+    }
+  })
+  return runs
+}
+
+/** Draws `runs` from `x` along the row of `clip`, cutting the last that doesn't fit with an ellipsis. */
+function drawRuns(frame: Frame, x: number, clip: Rect, runs: readonly Run[]) {
+  let at = x
+  for (const run of runs) {
+    const room = clip.x + clip.columns - at
+    if (widthOf(run.text) > room) {
+      text(frame, at, clip.y, truncate(run.text, Math.max(0, room)), run.style, clip)
+      return
+    }
+    at = text(frame, at, clip.y, run.text, run.style, clip)
+  }
+}
+
+/**
+ * Draws the strip: the context in view, then the installer resources' health or that the context
+ * has no Educates 4 install, and at its right end the mark of any watch retrying.
  */
 export function drawStrip(frame: Frame, rect: Rect, context: string, store: Store) {
   const mark = retryMark(store)
   const markAt = rect.x + rect.columns - 1 - widthOf(mark)
   // The line's own text stops a column short of the mark.
   const line = { ...rect, x: rect.x + 1, columns: Math.max(0, markAt - rect.x - 2) }
-  const at = text(frame, line.x, rect.y, `context ${context}`, undefined, line)
-  if (store.install() === "not-installed") {
-    text(frame, at, rect.y, " · no Educates 4 install", frame.theme.warning, line)
+  const runs: Run[] = [{ text: `context ${context}` }]
+  const install = store.install()
+  if (install === "not-installed") {
+    runs.push({ text: " · no Educates 4 install", style: frame.theme.warning })
+  } else if (install === "installed") {
+    runs.push(...healthRuns(frame.theme, store.health()))
   }
+  drawRuns(frame, line.x, line, runs)
   if (mark !== "") {
     text(frame, markAt, rect.y, mark, phaseStyle(frame.theme, "failed"), rect)
   }
