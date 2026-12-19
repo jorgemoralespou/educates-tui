@@ -3,7 +3,7 @@ import { afterEach, describe, mock, test } from "node:test"
 import { createTestApp } from "tui"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
 import { flush, notInstalled, playScenario, recordedFailure, type Scenario } from "../runner/scenario.ts"
-import { startSources } from "../sources/sources.ts"
+import { RESOURCES, startSources } from "../sources/sources.ts"
 import { createStore } from "../store/store.ts"
 import { createViewer } from "./viewer.ts"
 
@@ -46,17 +46,9 @@ async function tick(ms: number) {
   await flush()
 }
 
-/** The Educates resources the app watches, none of which a cluster without Educates has. */
-const RESOURCES = [
-  "trainingportals.training.educates.dev",
-  "workshopenvironments.training.educates.dev",
-  "workshopsessions.training.educates.dev",
-  "educatesclusterconfigs.config.educates.dev",
-]
-
 /** Scripts every Educates list to fail as kubectl does on a server without the resource type. */
 function withoutEducates(runner: FakeRunner, scenario: Scenario) {
-  for (const resource of RESOURCES) {
+  for (const { resource } of RESOURCES) {
     const missing = notInstalled(resource)
     runner.on(scenario.line(["get", resource, "-o", "json"])).fails(missing.stderr, missing.code)
   }

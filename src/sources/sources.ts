@@ -4,7 +4,7 @@ import { createDocumentSplitter } from "./json-documents.ts"
 import { type Kind, parseList, parseWatchEvent } from "./kube.ts"
 
 /** The resources the sources watch, named fully qualified, and the kind each holds. */
-const RESOURCES: readonly { kind: Kind; resource: string }[] = [
+export const RESOURCES: readonly { kind: Kind; resource: string }[] = [
   { kind: "TrainingPortal", resource: "trainingportals.training.educates.dev" },
   { kind: "WorkshopEnvironment", resource: "workshopenvironments.training.educates.dev" },
   { kind: "WorkshopSession", resource: "workshopsessions.training.educates.dev" },

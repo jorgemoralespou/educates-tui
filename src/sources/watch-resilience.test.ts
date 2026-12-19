@@ -3,19 +3,15 @@ import { afterEach, describe, mock, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
 import { flush, notInstalled, playScenario, recordedFailure } from "../runner/scenario.ts"
 import { createStore, type Store } from "../store/store.ts"
-import { startSources } from "./sources.ts"
+import { RESOURCES, startSources } from "./sources.ts"
 
 type Kind = ReturnType<Store["watches"]>[number]["kind"]
 
 const PORTALS = "trainingportals.training.educates.dev"
 const ENVIRONMENTS = "workshopenvironments.training.educates.dev"
 const CLUSTER_CONFIGS = "educatesclusterconfigs.config.educates.dev"
-const RESOURCES = [
-  PORTALS,
-  ENVIRONMENTS,
-  "workshopsessions.training.educates.dev",
-  CLUSTER_CONFIGS,
-]
+/** Every resource the sources watch. */
+const WATCHED = RESOURCES.map((watched) => watched.resource)
 /** The last line of kubectl's stderr in the `failing-watch` recording. */
 const REFUSED = "The connection to the server 127.0.0.1:1 was refused - did you specify the right host or port?"
 
@@ -65,7 +61,7 @@ async function withoutEducates() {
   const runner = createFakeRunner()
   const scenario = playScenario(runner, "no-educates-install")
   const list = scenario.line(["get", CLUSTER_CONFIGS, "-o", "json"])
-  for (const resource of RESOURCES) {
+  for (const resource of WATCHED) {
     const missing = notInstalled(resource)
     runner.on(scenario.line(["get", resource, "-o", "json"])).fails(missing.stderr, missing.code)
   }
@@ -83,7 +79,7 @@ async function unreachable() {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
   const runner = createFakeRunner()
   const scenario = playScenario(runner, "failing-watch")
-  for (const resource of RESOURCES.slice(1)) {
+  for (const resource of WATCHED.filter((resource) => resource !== PORTALS)) {
     runner.on(scenario.line(["get", resource, "-o", "json"])).hangs()
   }
   const store = createStore()
@@ -99,18 +95,19 @@ describe("the watches", () => {
   test("start, and go live once their lists are in", async () => {
     const runner = createFakeRunner()
     const scenario = playScenario(runner, "healthy-install")
-    const portals = scenario.line(["get", "trainingportals.training.educates.dev", "-o", "json"])
-    const list = runner.on(portals).cue()
+    const list = runner.on(scenario.line(["get", PORTALS, "-o", "json"])).cue()
     const store = createStore()
     startSources({ runner, context: scenario.context, store })
     await flush()
 
-    assert.deepEqual(states(store), {
-      TrainingPortal: "starting",
-      WorkshopEnvironment: "live",
-      WorkshopSession: "live",
-      EducatesClusterConfig: "live",
-    })
+    assert.equal(store.watches().length, WATCHED.length)
+    const { TrainingPortal, ...others } = states(store)
+    assert.equal(TrainingPortal, "starting")
+    assert.equal(others.EducatesClusterConfig, "live")
+    assert.ok(
+      Object.values(others).every((state) => state === "live"),
+      `the others: ${JSON.stringify(others)}`,
+    )
     list.print('{"apiVersion": "v1", "items": [], "kind": "List"}\n')
     list.end()
     await flush()
