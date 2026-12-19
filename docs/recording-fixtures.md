@@ -1,0 +1,81 @@
+# Recording the kubectl fixtures
+
+The store and view tests replay `kubectl` output recorded from a live
+Educates 4 cluster through the fake process runner. The recordings live in
+`test/fixtures/<scenario>/`, and `scripts/capture-fixtures.ts` makes them.
+
+## What a capture records
+
+A capture runs the read-only commands the app runs, with `--context` for
+the cluster you name:
+
+1. `kubectl config get-contexts -o name` and `kubectl config current-context`.
+2. A one-shot `kubectl get <resource> -o json` list of each resource.
+3. `kubectl get <resource> --watch --output-watch-events -o json` for each
+   resource, until the capture stops.
+4. The same lists again, after the watches end.
+
+The resources are the nine Educates resources the app watches, the Warning
+Events of every namespace, and the pods of each namespace passed with
+`--pods <namespace>[:<label selector>]`. With `--follow-sessions`, each
+WorkshopSession that appears also gets the pods of its session namespace and
+its workshop pod in the environment namespace watched.
+
+Each scenario directory holds:
+
+- `<id>.out`: one command's stdout, as kubectl printed it. Lists are
+  indented JSON; kubectl 1.37 prints each watch event as one line of compact
+  JSON.
+- `manifest.json`: each command's arguments without `--context`, its output
+  file, its exit code, signal and stderr, and `endedByCapture`, true for a
+  watch the capture stopped itself, whose exit code 1 is not a real failure.
+  A `note` says how the scenario was made.
+- `timeline.jsonl`: one line per watch event, in arrival order, with the
+  milliseconds since the capture started, the command's id and the event's
+  index in its output.
+
+The script refuses any command but `kubectl get` and `kubectl config` reads,
+and any that names Secrets. It replaces the values of `password`, `token`
+and client-secret keys with `REDACTED`, in plain JSON and inside escaped
+JSON annotations, since WorkshopSessions and WorkshopEnvironments carry
+generated credentials in their specs.
+
+## Recording a scenario
+
+```sh
+npm run capture-fixtures -- --context kind-educates --scenario healthy-install \
+  --duration 20 --pods solo-io-ui --pods solo-io-w01
+```
+
+Without `--duration`, a capture runs until Ctrl-C. To stop one running in
+the background, send SIGTERM to the real Node process: under Volta, `node` is
+a shim that doesn't pass SIGTERM on, so `kill $!` stops only the shim and
+leaves the capture running. `pgrep -f "scenario <name>"` lists both pids;
+the real Node is the shim's child.
+
+Before committing new recordings, scan them:
+
+```sh
+betterleaks dir test/fixtures
+```
+
+`.betterleaksignore` lists the one expected finding, the fake password of
+the hand-made admin credentials Secret.
+
+## The scenarios
+
+Each scenario's `note` in its manifest says how it was made.
+
+| Scenario | What it holds |
+|---|---|
+| `healthy-install` | A Ready install with one portal, its environments and workshops, no sessions. |
+| `session-lifecycle` | One on-demand session going `Allocating`, `Allocated` and deleted, with its allocation, its workshop pod and an unrelated pod Warning Event. |
+| `throwaway-environments` | An environment with no portal, running, and one whose workshop doesn't exist, `Pending`. |
+| `failing-environment` | The same environment turning `Failed` after 300 seconds, then both deleted. |
+| `installer-condition-flip` | LookupService going `Installing` with `Ready` `False`, then back to `Ready`. |
+| `failing-watch` | kubectl failing to reach the API server. |
+| `no-educates-install` | kubectl's error for a resource type the server doesn't have. |
+
+`hand-made/training-portal-admin-credentials.json` is not recorded: it is
+an admin credentials Secret with fake values, since a capture never reads
+Secrets.
