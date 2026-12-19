@@ -714,6 +714,7 @@ export function createStore(launched = ""): Store {
    * list is in. Until then, one that names a portal is taken to belong to it.
    */
   function withoutPortal(portal: string | undefined) {
+    // The store holds a kind once its first list is in.
     const portals = held.get("TrainingPortal")
     return portal === undefined || (portals !== undefined && !portals.has(portal))
   }
