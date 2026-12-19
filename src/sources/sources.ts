@@ -19,6 +19,9 @@ const LONGEST_RETRY = 30_000
 /** How long a watch has to stay up for the backoff to start over. */
 const STEADY = 60_000
 
+/** kubectl's error for a resource type the server doesn't have. */
+const NOT_INSTALLED = "the server doesn't have a resource type"
+
 export interface SourcesOptions {
   runner: ProcessRunner
   /** The kube context in view: every kubectl call names it. */
@@ -50,8 +53,8 @@ function errorOf(exit: ProcessExit) {
 
 /**
  * Lists, then watches, each resource on the context in view, into the store, and keeps each
- * watched: a watch that fails tries again after a backoff, and one that kubectl ends cleanly
- * starts over at once.
+ * watched: a watch that fails tries again after a backoff, one that kubectl ends cleanly starts
+ * over at once, and a resource type the server doesn't have is tried again every 30 seconds.
  */
 export function startSources(options: SourcesOptions): Sources {
   const { runner, context, store } = options
@@ -80,6 +83,12 @@ export function startSources(options: SourcesOptions): Sources {
     }
 
     function failed(exit: ProcessExit) {
+      if (exit.stderr.includes(NOT_INSTALLED)) {
+        // An install that comes later shows up at the next try.
+        store.applyWatchState(kind, { state: "not-installed" })
+        retry(LONGEST_RETRY)
+        return
+      }
       failures++
       const wait = Math.min(FIRST_RETRY * 2 ** (failures - 1), LONGEST_RETRY)
       store.applyWatchState(kind, { state: "retrying", error: errorOf(exit), nextAttempt: Date.now() + wait })

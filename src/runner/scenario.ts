@@ -88,6 +88,21 @@ export function recordedFailure(name: string, id: string): { stderr: string; cod
   return { stderr: command.exit.stderr, code: command.exit.code ?? 1 }
 }
 
+/**
+ * kubectl's failure for a resource type the server doesn't have, naming `resource`, such as
+ * `educatesclusterconfigs.config.educates.dev`: the `no-educates-install` recording, which asked
+ * for a group that doesn't exist, with that group's name changed.
+ */
+export function notInstalled(resource: string): { stderr: string; code: number } {
+  const recorded = recordedFailure("no-educates-install", "list-before.educatesclusterconfigs")
+  const asked = '"educatesclusterconfigs" in group "config.educates-missing.dev"'
+  if (!recorded.stderr.includes(asked)) {
+    throw new Error(`no-educates-install: its error doesn't name ${asked}`)
+  }
+  const [plural, ...group] = resource.split(".")
+  return { ...recorded, stderr: recorded.stderr.replace(asked, `"${plural}" in group "${group.join(".")}"`) }
+}
+
 /** Waits until the work every settled process and promise has queued is done. */
 export async function flush() {
   for (let turn = 0; turn < 3; turn++) {

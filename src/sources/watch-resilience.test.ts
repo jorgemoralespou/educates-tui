@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, describe, mock, test } from "node:test"
 import { createFakeRunner } from "../runner/fake-runner.ts"
-import { flush, playScenario, recordedFailure } from "../runner/scenario.ts"
+import { flush, notInstalled, playScenario, recordedFailure } from "../runner/scenario.ts"
 import { createStore, type Store } from "../store/store.ts"
 import { startSources } from "./sources.ts"
 
@@ -9,11 +9,12 @@ type Kind = ReturnType<Store["watches"]>[number]["kind"]
 
 const PORTALS = "trainingportals.training.educates.dev"
 const ENVIRONMENTS = "workshopenvironments.training.educates.dev"
+const CLUSTER_CONFIGS = "educatesclusterconfigs.config.educates.dev"
 const RESOURCES = [
   PORTALS,
   ENVIRONMENTS,
   "workshopsessions.training.educates.dev",
-  "educatesclusterconfigs.config.educates.dev",
+  CLUSTER_CONFIGS,
 ]
 /** The last line of kubectl's stderr in the `failing-watch` recording. */
 const REFUSED = "The connection to the server 127.0.0.1:1 was refused - did you specify the right host or port?"
@@ -53,6 +54,26 @@ async function healthy() {
   const list = scenario.line(["get", PORTALS, "-o", "json"])
   const watch = scenario.cue("watch.trainingportals")
   return { runner, scenario, store, watch, lists: () => runner.started.filter((line) => line === list).length }
+}
+
+/**
+ * Plays `no-educates-install` on a mocked clock: the server doesn't have the EducatesClusterConfig
+ * resource type, and the other kinds' lists hang.
+ */
+async function withoutEducates() {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+  const runner = createFakeRunner()
+  const scenario = playScenario(runner, "no-educates-install")
+  const list = scenario.line(["get", CLUSTER_CONFIGS, "-o", "json"])
+  const missing = notInstalled(CLUSTER_CONFIGS)
+  runner.on(list).fails(missing.stderr, missing.code)
+  for (const resource of RESOURCES.slice(0, 3)) {
+    runner.on(scenario.line(["get", resource, "-o", "json"])).hangs()
+  }
+  const store = createStore()
+  startSources({ runner, context: scenario.context, store })
+  await flush()
+  return { runner, scenario, store, lists: () => runner.started.filter((line) => line === list).length }
 }
 
 /**
@@ -218,5 +239,17 @@ describe("the watches", () => {
     }
     assert.deepEqual(reported, [])
     assert.deepEqual(environments(store), held)
+  })
+
+  test("a resource type the server doesn't have is not installed, and is tried again every 30 seconds", async () => {
+    const { store, lists } = await withoutEducates()
+    assert.deepEqual(stateOf(store, "EducatesClusterConfig"), { state: "not-installed" })
+    for (const tries of [2, 3, 4]) {
+      await tick(29_999)
+      assert.equal(lists(), tries - 1)
+      await tick(1)
+      assert.equal(lists(), tries)
+      assert.deepEqual(stateOf(store, "EducatesClusterConfig"), { state: "not-installed" })
+    }
   })
 })
