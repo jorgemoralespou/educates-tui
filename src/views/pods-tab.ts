@@ -1,10 +1,10 @@
-import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, truncate, widthOf } from "tui"
+import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, widthOf } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
 import { asArrow, type VerticalArrow } from "./arrows.ts"
-import { phaseStyle } from "./phase-style.ts"
+import { drawRetryError, GAP, widestCell } from "./table-tabs.ts"
 
 export interface PodsTabOptions {
   runner: ProcessRunner
@@ -28,9 +28,6 @@ export interface PodsTab {
   move(key: Key, direction: VerticalArrow): boolean
 }
 
-/** The cells between two columns. */
-const GAP = 2
-
 /** What tells one set of scopes from another. */
 function keyOf(scopes: readonly PodScope[]) {
   return scopes.map((scope) => `${scope.namespace} ${scope.selector ?? ""}`).join("\n")
@@ -53,8 +50,7 @@ function cellsOf(pod: PodSummary) {
  * left: the names give way first, so the reasons keep room for their header.
  */
 function columnsFor(rows: readonly TableRow[], room: number): TableColumn[] {
-  const widest = (label: string, at: number) =>
-    Math.max(widthOf(label), ...rows.map((row) => widthOf(row.cells[at] ?? "")))
+  const widest = (label: string, at: number) => widestCell(rows, label, at)
   const phase = widest("Phase", 1)
   const ready = widest("Ready", 2)
   const restarts = widest("Restarts", 3)
@@ -102,12 +98,7 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
   function draw(frame: Frame, rect: Rect, scopes: readonly PodScope[]) {
     const watch = follow(scopes)
     const error = watch?.error()
-    // A watch that is retrying says why on the tab's last row.
-    const table = error === undefined ? rect : { ...rect, rows: Math.max(0, rect.rows - 1) }
-    if (error !== undefined && rect.rows > 0) {
-      const line = truncate(`! ${error}`, rect.columns)
-      text(frame, rect.x, rect.y + rect.rows - 1, line, phaseStyle(frame.theme, "failed"), rect)
-    }
+    const table = drawRetryError(frame, rect, error)
     const rows = (watch?.pods() ?? []).map((pod) => ({ value: `${pod.namespace}/${pod.name}`, cells: cellsOf(pod) }))
     Table.Root(
       frame,
