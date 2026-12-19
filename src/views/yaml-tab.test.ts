@@ -284,3 +284,46 @@ describe("the YAML tab's scrolling", () => {
     assert.equal(tabRows(app)[1], "kind: WorkshopEnvironment")
   })
 })
+
+describe("the YAML tab, as the object changes", () => {
+  /** Opens session-lifecycle with its session added, selected and shown in the YAML tab. */
+  async function showSession(size: { columns: number; rows: number }) {
+    const opened = await open("session-lifecycle", size)
+    const sessions = opened.scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
+    opened.scenario.releaseThrough((document) => document === sessions[0])
+    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l", "4"]) {
+      opened.app.press(key)
+    }
+    return { ...opened, sessions }
+  }
+
+  test("redraws on a MODIFIED event while it is shown, with no key pressed", async () => {
+    const { app, scenario, sessions } = await showSession({ columns: 120, rows: 240 })
+    const status = () => {
+      const rows = tabRows(app)
+      const at = rows.indexOf("status:")
+      return at < 0 ? [] : rows.slice(at, at + 4)
+    }
+    assert.deepEqual(status(), [], "the added session has no status yet")
+    assert.ok(tabRows(app).includes('  resourceVersion: "2391496"'))
+
+    scenario.releaseThrough((document) => document === sessions[1])
+    assert.deepEqual(status(), [
+      "status:",
+      "  educates:",
+      "    phase: Allocating",
+      "    user: solo-io_chpfjccstdud4d7xf376mlfzde",
+    ])
+    assert.ok(tabRows(app).includes('  resourceVersion: "2391499"'))
+  })
+
+  test("keeps its place when the object changes", async () => {
+    const { app, scenario, sessions } = await showSession({ columns: 120, rows: 30 })
+    app.press("tab")
+    app.press("j")
+    app.press("j")
+    assert.equal(tabRows(app)[0], "metadata:")
+    scenario.releaseThrough((document) => document === sessions[1])
+    assert.equal(tabRows(app)[0], "metadata:")
+  })
+})
