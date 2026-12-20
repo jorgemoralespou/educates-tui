@@ -62,6 +62,8 @@ const EVENTS = "events"
 const PODS = "pods"
 /** The scope of the keys that work while the details pane has the focus on its YAML tab. */
 const YAML = "yaml"
+/** The scope of the keys that cycle the details pane's tabs: while the tree or the details pane has the focus. */
+const TABS = "tabs"
 /** The scope of the keys that work while the stream pane has the focus. */
 const STREAM = "stream"
 /** The scope of the keys that work while the stream's filter input has the focus. */
@@ -89,6 +91,12 @@ const TAB_KEYS = new Map<string, TabName>([
   ["yaml", "yaml"],
 ])
 
+/** The tabs Left and Right move to, by the action of the keys: the previous one or the next. */
+const TAB_STEPS = new Map<string, number>([
+  ["previous-tab", -1],
+  ["next-tab", 1],
+])
+
 const keymap = createKeymap([
   { keys: "?", action: "help", description: "help" },
   { keys: ["q", "ctrl+c"], action: "quit", description: "quit" },
@@ -105,14 +113,11 @@ const keymap = createKeymap([
   { keys: "m", action: "maximize-stream", description: "maximize stream" },
   { keys: "/", action: "filter-stream", description: "filter stream" },
   { keys: "f", action: "follow", description: "follow node" },
-  // The tree moves its highlight with Up and Down itself, and expands and collapses with Right and
-  // Left: those bindings are there for the help. The explorer leaves Enter to the app, which
-  // expands or collapses the selected node with it.
+  // The tree moves its highlight with Up and Down itself: those bindings are there for the help.
+  // The explorer leaves Enter to the app, which expands or collapses the selected node with it.
   { keys: "up", action: "up", description: "move up", scope: TREE },
   { keys: "down", action: "down", description: "move down", scope: TREE },
   { keys: "enter", action: "toggle", description: "expand or collapse", scope: TREE },
-  { keys: "right", action: "expand", description: "expand", scope: TREE },
-  { keys: "left", action: "collapse", description: "collapse", scope: TREE },
   // The Status's viewport leaves the arrows to the app, which moves the highlighted field with them.
   { keys: "up", action: "previous-field", description: "previous field", scope: DETAILS },
   { keys: "down", action: "next-field", description: "next field", scope: DETAILS },
@@ -127,6 +132,9 @@ const keymap = createKeymap([
   { keys: "down", action: "scroll-down", description: "scroll down", scope: YAML },
   { keys: "up", action: "stream-up", description: "scroll up", scope: STREAM },
   { keys: "down", action: "stream-down", description: "scroll down", scope: STREAM },
+  // The explorer leaves Left and Right to the app, and the Status, the tables and the YAML don't take them.
+  { keys: "left", action: "previous-tab", description: "previous tab", scope: TABS },
+  { keys: "right", action: "next-tab", description: "next tab", scope: TABS },
   // The filter's input takes Enter, and its layer Escape: these are here for the help.
   { keys: "enter", action: "keep-filter", description: "keep filter", scope: FILTER },
   { keys: "escape", action: "clear-filter", description: "clear filter", scope: FILTER },
@@ -174,6 +182,19 @@ function joinTabs(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
   })
 }
 
+/** The key that opens each of the details pane's tabs, which the tab row shows on the tab. */
+function tabKeys() {
+  const keys = new Map<TabName, string>()
+  for (const entry of keymap.help()) {
+    const tab = TAB_KEYS.get(entry.action)
+    const key = entry.keys[0]
+    if (tab && key !== undefined) {
+      keys.set(tab, key)
+    }
+  }
+  return keys
+}
+
 /** The full help's rows: every key of an action, then what it does. */
 function helpRows(entries: readonly KeyHelpEntry[]) {
   const keys = entries.map((entry) => entry.keys.join(", "))
@@ -213,7 +234,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return {
       tree: createPortalTree(options.store),
       pods,
-      details: createDetailsPane(options.store, pods),
+      details: createDetailsPane(options.store, pods, tabKeys()),
       stream: createStreamPane(options.store),
       actions: createLocalActions({ runner: options.runner, context: on, platform }),
     }
@@ -365,6 +386,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (tab) {
       return views.details.open(tab)
     }
+    const step = action === null ? undefined : TAB_STEPS.get(action)
+    if (step) {
+      return views.details.cycle(step)
+    }
     if (action === "open") {
       open()
     } else if (action === "copy") {
@@ -415,8 +440,17 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return streamMode !== "hidden" && views.stream.focused() ? STREAM : undefined
   }
 
+  /** The scopes of the keys that work now: the focused pane's, and the tabs' while it has them. */
+  function activeScopes() {
+    const scope = focusedScope()
+    if (scope === undefined) {
+      return []
+    }
+    return scope === STREAM || scope === FILTER ? [scope] : [scope, TABS]
+  }
+
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, STREAM, FILTER]))
+    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, STREAM, FILTER]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
@@ -556,16 +590,21 @@ export function createViewer(options: ViewerOptions): AppOptions {
     } else {
       const scope = focusedScope()
       const url = urlOf(selectedNode())
-      /** Whether the help line offers a key: not one for a tab or a URL the node lacks. */
+      /** Whether the help line offers a key: not one for a tab or a URL the node lacks, nor Left and Right for one tab. */
       const offered = (entry: KeyHelpEntry) => {
         const tab = TAB_KEYS.get(entry.action)
         if (tab) {
           return detailsDrawn && views.details.tabs().includes(tab)
         }
+        if (TAB_STEPS.has(entry.action)) {
+          return detailsDrawn && views.details.tabs().length > 1
+        }
         return entry.action !== "open" || (url !== undefined && url !== "")
       }
       // While the filter is typed in, the keys that work everywhere are its text.
-      const entries = keymap.help(scope).filter((entry) => (scope === FILTER ? entry.scope === FILTER : offered(entry)))
+      const entries = keymap
+        .help(activeScopes())
+        .filter((entry) => (scope === FILTER ? entry.scope === FILTER : offered(entry)))
       drawHelp(frame, helpRect, joinTabs(helpLine(entries)))
     }
     drawFullHelp(frame)
@@ -576,7 +615,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     view,
     keys: (key) => {
       message = ""
-      return act(keymap.handle(key, focusedScope()))
+      return act(keymap.handle(key, activeScopes()))
     },
     // The terminal's own palette, through the default theme.
     theme: defaultTheme,

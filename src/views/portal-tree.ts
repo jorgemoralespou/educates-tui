@@ -56,9 +56,9 @@ interface ExplorerProps extends RootProps {
 
 /**
  * The part that takes the explorer's focus, with the tree drawn inside it. tui's tree takes every
- * key it knows while it has the focus, Enter included, so the tree is drawn without any: this
- * part takes the keys, hands the tree those that move its highlight and leaves the rest to the
- * app's.
+ * key it knows while it has the focus, Enter, Left and Right included, so the tree is drawn
+ * without any: this part takes the keys, hands the tree those that move its highlight and leaves
+ * the rest to the app's.
  */
 const Explorer = definePrimitive({
   name: "explorer",
@@ -70,8 +70,11 @@ const Explorer = definePrimitive({
   }),
 })
 
-/** The keys the explorer leaves to the app's rather than hand them to the tree. */
-const APP_KEYS = new Set(["enter"])
+/**
+ * The keys the explorer leaves to the app's rather than hand them to the tree, which would
+ * expand, collapse or select with them.
+ */
+const APP_KEYS = new Set(["enter", "left", "right"])
 
 /** The explorer's tree, with the view state that keeps it in place while the store changes. */
 export interface PortalTree {

@@ -381,7 +381,7 @@ describe("the strip's details", () => {
   test("show each installer resource's phase, conditions and installed version, and the bundled charts", async () => {
     const { app } = await selected("healthy-install")
     const rows = pane(app).filter((row) => row !== "")
-    assert.equal(rows[0], "Status YAML")
+    assert.equal(rows[0], "1 Status 4 YAML")
     assert.deepEqual(rowsFrom(rows, "EducatesClusterConfig Ready", 5), [
       "EducatesClusterConfig Ready",
       "Mode Managed",
@@ -421,7 +421,7 @@ describe("the strip's details", () => {
     ])
     const all = pane(app)
     assert.equal(all[all.indexOf("SecretsManager Ready") - 1], "", "an empty row comes before each section but the first")
-    assert.equal(all[all.indexOf("EducatesClusterConfig Ready") - 2], "Status YAML", "the first starts the Status")
+    assert.equal(all[all.indexOf("EducatesClusterConfig Ready") - 2], "1 Status 4 YAML", "the first starts the Status")
     assert.ok(rows.includes("SessionManager Ready") && rows.includes("Installed version 4.0.0-alpha.16"))
     assert.ok(rows.includes("RemoteAccessDeployed True · Installed"), "SessionManager's conditions are there too")
 
@@ -499,7 +499,7 @@ describe("the strip's details", () => {
 
     app.press("3")
     assert.ok(app.cell(tab.x, tab.y).underline, "3 opens no Pods tab")
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "1 Status 4 YAML")
     app.press("1")
     assert.ok(pane(app).includes("LookupService Installing"))
   })

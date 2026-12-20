@@ -221,27 +221,27 @@ describe("the Events tab", () => {
 
   test("is there on portals, environments and sessions only", async () => {
     const { app } = await open(registryEvents)
-    assert.equal(pane(app)[0], "Status", "the Portals root has only Status")
+    assert.equal(pane(app)[0], "1 Status", "the Portals root has only Status")
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
-    assert.equal(pane(app)[0], "Status Events Pods YAML")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML")
     press(app, "down", "down", "down", "down", "down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
-    assert.equal(pane(app)[0], "Status Events Pods YAML")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML")
     press(app, "enter", "down")
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
-    assert.equal(pane(app)[0], "Status Events Pods YAML")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML")
 
     press(app, "end", "enter", "down")
     assert.match(title(app), /^Workshop /)
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "1 Status 4 YAML")
     app.press("2")
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "1 Status 4 YAML")
     assert.match(pane(app)[2] ?? "", /^Title /, "2 opens nothing on a workshop")
 
     app.press("shift+tab")
     assert.equal(title(app), "Health")
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "1 Status 4 YAML")
   })
 
   test("opens with 2 and lists the node's Events newest first, with their time, reason, object, message and count", async () => {
@@ -320,7 +320,7 @@ describe("the Events tab", () => {
     assert.ok(help().startsWith("up move up"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("up previous event · down next event · ? help"), help())
+    assert.ok(help().startsWith("up previous event · down next event · left previous tab · right next tab · ? help"), help())
     assert.ok(help().includes("1-4 tabs"), help())
     assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /)
     app.press("down")

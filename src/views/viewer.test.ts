@@ -56,7 +56,7 @@ describe("the viewer", () => {
     assert.equal(
       app.screen()[29]?.trim(),
       // The Portals root is selected, which has only the Status and no URL.
-      "up move up · down move down · enter expand or collapse · right expand · left collapse · ? help · q quit · tab next pane · c switch context · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
+      "up move up · down move down · enter expand or collapse · ? help · q quit · tab next pane · c switch context · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
     )
   })
 

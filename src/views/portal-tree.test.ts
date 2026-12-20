@@ -221,18 +221,20 @@ describe("the Portals tree", () => {
     assert.ok(!shows(app, "solo-io-w05-7ctf"), "Enter collapses the environment")
   })
 
-  test("expands and collapses with right and left, which also move to a node's first child and its parent", async () => {
-    const { app, scenario } = await open("session-lifecycle")
-    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+  test("neither expands nor collapses with right and left, nor moves to a node's first child or its parent", async () => {
+    const { app } = await open("healthy-install", { columns: 180, rows: 40 })
     app.press("down")
     app.press("left")
-    assert.ok(!shows(app, "solo-io-w01"), "left collapses the portal")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "left leaves the portal expanded")
     app.press("right")
-    assert.ok(shows(app, "solo-io-w01"), "right expands it")
-    app.press("right")
-    assert.match(highlighted(app) ?? "", /^solo-io-w01 /, "right on an expanded node moves to its first child")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "right doesn't move to its first child")
+    app.press("down")
     app.press("left")
-    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "left on a leaf moves to its parent")
+    assert.match(highlighted(app) ?? "", /^solo-io-w01 /, "left doesn't move to the parent")
+    app.press("end")
+    app.press("right")
+    assert.equal(highlighted(app), "▸ Workshops", "right doesn't expand the Workshops root")
+    assert.ok(!shows(app, "lab-a01-kagent-getting-started"))
   })
 
   test("selects a node on a click", async () => {
@@ -416,7 +418,7 @@ describe("the Portals tree", () => {
     const { app } = await open("healthy-install", { columns: 180, rows: 40 })
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["│ up move up", "│ down move down", "│ enter expand or collapse", "│ right expand", "│ left collapse"]) {
+    for (const row of ["│ up move up", "│ down move down", "│ enter expand or collapse"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the help lists "${row}"`,

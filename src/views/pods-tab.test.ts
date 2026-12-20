@@ -91,29 +91,29 @@ describe("the Pods tab", () => {
     const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     scenario.releaseThrough((document) => document === sessions[0])
     assert.equal(title(app), "Details")
-    assert.equal(pane(app)[0], "Status", "the Portals root has no Pods tab")
+    assert.equal(pane(app)[0], "1 Status", "the Portals root has no Pods tab")
 
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
-    assert.equal(pane(app)[0], "Status Events Pods YAML")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML")
 
     press(app, "down", "down", "down", "down", "down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
-    assert.equal(pane(app)[0], "Status Events Pods YAML")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML")
 
     press(app, "enter", "down")
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
-    assert.equal(pane(app)[0], "Status Events Pods YAML")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML")
   })
 
   test("is not there on a workshop, which has Status and YAML tabs only, and 3 opens nothing", async () => {
     const { app, runner } = await open("healthy-install")
     press(app, "end", "enter", "down")
     assert.equal(title(app), "Workshop lab-a01-kagent-getting-started")
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "1 Status 4 YAML")
 
     app.press("3")
-    assert.equal(pane(app)[0], "Status YAML")
+    assert.equal(pane(app)[0], "1 Status 4 YAML")
     assert.match(pane(app)[2] ?? "", /^Title Getting Started with kagent$/)
     assert.ok(!runner.started.some((line) => line.includes(" get pods ")), "no pod is listed")
   })
@@ -137,7 +137,7 @@ describe("the Pods tab", () => {
   test("opens with a click, and 3 opens nothing on the Portals root", async () => {
     const { app, runner, scenario } = await open("healthy-install")
     app.press("3")
-    assert.equal(pane(app)[0], "Status")
+    assert.equal(pane(app)[0], "1 Status")
     assert.ok(!runner.started.some((line) => line.includes(" get pods ")), "no pod is listed")
 
     press(app, "down", "down")
@@ -359,7 +359,7 @@ describe("the Pods tab", () => {
     assert.ok(help().startsWith("up move up"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("up previous pod · down next pod · ? help"), help())
+    assert.ok(help().startsWith("up previous pod · down next pod · left previous tab · right next tab · ? help"), help())
     assert.ok(help().endsWith("1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
     assert.deepEqual(highlighted(), ["training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d"])
     app.press("down")

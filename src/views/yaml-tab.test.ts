@@ -194,7 +194,7 @@ describe("the YAML tab", () => {
     const { app } = await open("healthy-install")
     app.press("4")
     const tabRow = (app.screen()[2] ?? "").slice(detailsColumn(app))
-    assert.match(tabRow, /^│\s+Status\s+│$/, "the root's only tab is the Status")
+    assert.match(tabRow, /^│\s+1 Status\s+│$/, "the root's only tab is the Status")
     assert.equal(tabRows(app)[0], "Select a portal, an environment, a session or a workshop to see its")
     app.press("down")
     assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
@@ -265,7 +265,7 @@ describe("the YAML tab's scrolling", () => {
     app.press("tab")
     assert.equal(
       help(),
-      "up scroll up · down scroll down · ? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
+      "up scroll up · down scroll down · left previous tab · right next tab · ? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
     )
     app.press("1")
     assert.ok(help().startsWith("up previous field · down next field"), help())

@@ -29,7 +29,7 @@ async function open(name: string, size = { columns: 120, rows: 30 }) {
   app = createTestApp({ ...viewer, ...size })
   startSources({ runner, context: scenario.context, store })
   await flush()
-  return { app, scenario }
+  return { app, runner, scenario }
 }
 
 /** The column of the details pane's left border: the second box on the explorer's top row. */
@@ -77,7 +77,7 @@ describe("the details pane", () => {
     const x = detailsColumn(app)
     assert.ok(x >= 30 && x <= 60, `the details pane starts at column ${x}`)
     assert.equal(title(app), "Details")
-    assert.equal(pane(app)[0], "Status")
+    assert.equal(pane(app)[0], "1 Status")
   })
 
   test("1 and a click open the Status tab", async () => {
@@ -95,7 +95,7 @@ describe("the details pane", () => {
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.deepEqual(pane(app).slice(0, 20), [
-      "Status Events Pods YAML",
+      "1 Status 2 Events 3 Pods 4 YAML",
       "",
       "Phase Running",
       "Message –",
@@ -243,7 +243,7 @@ describe("the details pane", () => {
   test("Tab moves the focus between the tree and the details pane, and the help line names its keys", async () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
-    const treeKeys = "up move up · down move down · enter expand or collapse · right expand · left collapse"
+    const treeKeys = "up move up · down move down · enter expand or collapse"
     const detailsKeys = "up previous field · down next field · home first field · end last field"
     assert.ok(help().startsWith(treeKeys), help())
     app.press("down")
@@ -437,5 +437,131 @@ describe("the details pane", () => {
     const label = app.find("Message")
     assert.ok(at && label)
     assert.equal(at.x, label.x + "Namespace  ".length, "a wrapped line starts under the value")
+  })
+})
+
+/** The open tab's label, which the tab row draws underlined. */
+function openTab(app: TestApp) {
+  const x = detailsColumn(app)
+  const row = app.screen()[2] ?? ""
+  let label = ""
+  for (let at = x + 1; at < row.length; at++) {
+    if (app.cell(at, 2).underline) {
+      label += row[at]
+    }
+  }
+  return label.trim()
+}
+
+/** The open tab after each key, pressed in turn. */
+function tabsAfter(app: TestApp, ...keys: string[]) {
+  return keys.map((key) => {
+    app.press(key)
+    return openTab(app)
+  })
+}
+
+describe("the details pane's tabs", () => {
+  test("cycle with Left and Right from the tree on a portal, an environment and a session, wrapping, and leave the focus in the tree", async () => {
+    const { app, runner, scenario } = await open("session-lifecycle")
+    // The recording has no pods of the portal's namespace or the environment's: their Pods tabs wait.
+    for (const namespace of ["solo-io-ui", "solo-io-w05"]) {
+      for (const args of [["-o", "json"], ["--watch", "--output-watch-events", "-o", "json"]]) {
+        runner.on(scenario.line(["get", "pods", "-n", namespace, ...args])).hangs()
+      }
+    }
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    const all = ["2 Events", "3 Pods", "4 YAML", "1 Status", "4 YAML", "3 Pods", "2 Events", "1 Status"]
+    const keys = ["right", "right", "right", "right", "left", "left", "left", "left"]
+    app.press("down")
+    assert.equal(title(app), "TrainingPortal solo-io")
+    assert.equal(openTab(app), "1 Status")
+    assert.deepEqual(tabsAfter(app, ...keys), all, "a portal")
+    assert.equal(app.focused(), "tree/content")
+    assert.equal(title(app), "TrainingPortal solo-io", "the selection stays")
+
+    for (const _ of ["w01", "w02", "w03", "w04", "w05"]) {
+      app.press("down")
+    }
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
+    assert.deepEqual(tabsAfter(app, ...keys), all, "an environment")
+    app.press("enter")
+    app.press("down")
+    assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
+    assert.deepEqual(tabsAfter(app, ...keys), all, "a session")
+    assert.equal(app.focused(), "tree/content")
+  })
+
+  test("cycle through Status and YAML on a workshop, and stay on the Status of a node that has only it", async () => {
+    const { app } = await open("healthy-install")
+    assert.equal(title(app), "Details", "the Portals root is selected")
+    assert.deepEqual(tabsAfter(app, "right", "left"), ["1 Status", "1 Status"])
+    app.press("end")
+    app.press("enter")
+    app.press("down")
+    assert.match(title(app), /^Workshop /)
+    assert.deepEqual(tabsAfter(app, "right", "right", "left", "left"), ["4 YAML", "1 Status", "4 YAML", "1 Status"])
+  })
+
+  test("cycle with Left and Right in the details pane, wrapping, keeping the focus in it on every tab", async () => {
+    const { app } = await open("healthy-install", { columns: 290, rows: 30 })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    app.press("down")
+    app.press("tab")
+    const expected = [
+      ["2 Events", "up previous event"],
+      ["3 Pods", "up previous pod"],
+      ["4 YAML", "up scroll up"],
+      ["1 Status", "up previous field"],
+      ["4 YAML", "up scroll up"],
+      ["3 Pods", "up previous pod"],
+      ["2 Events", "up previous event"],
+      ["1 Status", "up previous field"],
+    ]
+    for (const [at, key] of ["right", "right", "right", "right", "left", "left", "left", "left"].entries()) {
+      app.press(key)
+      const [tab, keys] = expected[at] ?? []
+      assert.equal(openTab(app), tab, `after ${key} ${at + 1}`)
+      assert.ok(help().startsWith(keys ?? ""), `the details pane keeps the focus on ${tab}: ${help()}`)
+    }
+    assert.equal(title(app), "TrainingPortal solo-io")
+  })
+
+  test("show each tab's number key on the tab row, and 1 to 4 open the same tabs as before", async () => {
+    const { app } = await open("healthy-install")
+    assert.equal(pane(app)[0], "1 Status", "the Portals root")
+    app.press("down")
+    assert.equal(pane(app)[0], "1 Status 2 Events 3 Pods 4 YAML", "a portal")
+    assert.deepEqual(tabsAfter(app, "3", "4", "2", "1"), ["3 Pods", "4 YAML", "2 Events", "1 Status"])
+    app.press("end")
+    app.press("enter")
+    app.press("down")
+    assert.equal(pane(app)[0], "1 Status 4 YAML", "a workshop")
+    assert.deepEqual(tabsAfter(app, "4", "2", "3", "1"), ["4 YAML", "4 YAML", "4 YAML", "1 Status"])
+  })
+
+  test("name Left and Right in the help line while the selected node has tabs to cycle, and in the full help", async () => {
+    const { app } = await open("healthy-install", { columns: 300, rows: 30 })
+    const help = () => app.screen()[29]?.trim() ?? ""
+    assert.ok(!help().includes("previous tab"), `the Portals root has only its Status: ${help()}`)
+    app.press("down")
+    assert.ok(help().startsWith("up move up · down move down · enter expand or collapse · left previous tab · right next tab · ? help"), help())
+    app.press("tab")
+    assert.ok(
+      help().startsWith("up previous field · down next field · home first field · end last field · left previous tab · right next tab · ? help"),
+      help(),
+    )
+    app.press("right")
+    assert.ok(help().startsWith("up previous event · down next event · left previous tab · right next tab · ? help"), help())
+
+    app.resize(300, 50)
+    app.press("?")
+    const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
+    for (const row of ["│ left previous tab", "│ right next tab"]) {
+      assert.ok(
+        lines.some((line) => line.includes(row)),
+        `the full help lists "${row}"`,
+      )
+    }
   })
 })

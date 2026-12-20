@@ -79,6 +79,11 @@ export interface DetailsPane {
   draw(frame: Frame, rect: Rect, selected: string): void
   /** Opens the tab `tab` names; false when the pane has no such tab. */
   open(tab: TabName): boolean
+  /**
+   * Opens the tab `step` tabs on from the open one, among those of the node drawn last: the next
+   * for 1 and the previous for -1, going round from either end.
+   */
+  cycle(step: number): boolean
   /** Moves the highlighted field; false when it can't move that way. */
   move(to: FieldMove): boolean
   /** The tab drawn last. */
@@ -271,7 +276,11 @@ function layOut(fields: readonly StatusField[], columns: number) {
   return { rows, labels }
 }
 
-export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
+/**
+ * The details pane, its Pods tab drawn by `pods` and each of its tabs labelled with the key in
+ * `keys` that opens it.
+ */
+export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap<TabName, string>): DetailsPane {
   const events = createEventsTab(store)
   let tab: TabName = "status"
   /** The tabs the node drawn last has, and the one it showed. */
@@ -429,7 +438,7 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       {
         id: "details-tabs",
         label: "Details",
-        items: tabs,
+        items: tabs.map((candidate) => ({ value: candidate.value, label: labelled(candidate) })),
         value: shownTab,
         onValueChange: (value) => {
           tab = TABS.find((candidate) => candidate.value === value)?.value ?? tab
@@ -463,6 +472,18 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
     hasFocus = refocused(frame, BODY) || hasFocus
   }
 
+  /** A tab's label, after the key that opens it. */
+  function labelled(candidate: { value: TabName; label: string }) {
+    const key = keys.get(candidate.value)
+    return key === undefined ? candidate.label : `${key} ${candidate.label}`
+  }
+
+  /** Opens the tab `next`, keeping the focus in the pane when it has it. */
+  function show(next: TabName) {
+    refocus = hasFocus
+    tab = next
+  }
+
   /**
    * Gives the focus to the part `id` names, the tab just drawn, when that tab opened while the
    * pane had the focus: the Events and Pods tables are other parts than the Status's and the
@@ -482,8 +503,16 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       if (!tabs.some((candidate) => candidate.value === next)) {
         return false
       }
-      refocus = hasFocus
-      tab = next
+      show(next)
+      return true
+    },
+    cycle: (step) => {
+      const at = tabs.findIndex((candidate) => candidate.value === shownTab)
+      const next = tabs[(at + step + tabs.length) % tabs.length]
+      if (!next) {
+        return false
+      }
+      show(next.value)
       return true
     },
     move: (to) => {
