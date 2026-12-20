@@ -192,6 +192,7 @@ describe("the help line", () => {
       "left previous tab",
       "right next tab",
       "w wrap or unwrap long lines",
+      "x reveal or mask an access code, password or token",
       "left scroll an unwrapped view left",
       "right scroll an unwrapped view right",
       "enter keep filter",
