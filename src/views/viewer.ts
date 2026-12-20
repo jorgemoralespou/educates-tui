@@ -20,7 +20,7 @@ import { createLocalActions } from "../actions/local-actions.ts"
 import { listContexts } from "../launch.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Sources } from "../sources/sources.ts"
-import { REVEALED_SECRETS, setsSecret } from "../store/inline-secrets.ts"
+import { REVEALED_SECRETS, secretNames, setsSecret } from "../store/inline-secrets.ts"
 import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
@@ -160,7 +160,7 @@ const keymap = createKeymap([
   { keys: "left", action: "previous-tab", description: "previous tab", scope: TABS },
   { keys: "right", action: "next-tab", description: "next tab", scope: TABS },
   { keys: "w", action: "wrap", description: "wrap or unwrap long lines", scope: WRAP },
-  { keys: "x", action: "reveal", description: "reveal or mask the access code", scope: REVEAL },
+  { keys: "x", action: "reveal", description: "reveal or mask an access code, password or token", scope: REVEAL },
   // While the focused view is unwrapped, this scope takes the tabs' place: Left and Right scroll it.
   { keys: "left", action: "scroll-left", description: "scroll an unwrapped view left", scope: SIDEWAYS },
   { keys: "right", action: "scroll-right", description: "scroll an unwrapped view right", scope: SIDEWAYS },
@@ -446,8 +446,8 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   /**
    * What `x` reveals on the node the details pane shows, in the tab that has the focus: a
-   * portal's access code on its Status or YAML, when it sets one. Null when it reveals nothing
-   * there.
+   * portal's access code on its Status or YAML, and an environment's or a session's passwords
+   * and request token in its YAML, those it sets. Null when it reveals nothing there.
    */
   function revealTarget(scope: string | undefined) {
     // The strip's node has no kind and no object.
@@ -485,7 +485,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         }
         show(secrets)
         if (secrets === null) {
-          message = `Couldn't read the access code of ${target.name}.`
+          message = `Couldn't read ${secretNames(target.paths)} of ${target.name}.`
         }
         options.redraw()
       })

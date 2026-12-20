@@ -194,3 +194,212 @@ describe("a session's passwords", () => {
     }
   })
 })
+
+/** The reads of one object by its name that the app ran, on any context, oldest first. */
+function reads(runner: { started: readonly string[] }) {
+  return runner.started.filter((line) => / get workshop(environment|session)s\.training\.educates\.dev [^-]/.test(line))
+}
+
+/** The command line that reads the recorded environment solo-io-w01 whole, as x reads it. */
+function environmentRead(scenario: Scenario) {
+  return scenario.line(["get", "workshopenvironments.training.educates.dev", "solo-io-w01", "-o", "json"])
+}
+
+/** The command line that reads session-lifecycle's session whole, as x reads it. */
+function sessionRead(scenario: Scenario) {
+  const name = recordedSession(scenario).metadata.name
+  return scenario.line(["get", "workshopsessions.training.educates.dev", name, "-o", "json"])
+}
+
+/** Opens healthy-install with the hand-made environment selected, its YAML open with the focus in it. */
+async function environmentYaml() {
+  const opened = await open("healthy-install")
+  opened.scenario.print("watch.workshopenvironments", {
+    type: "MODIFIED",
+    object: environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN),
+  })
+  press(opened.app, "down", "down", "4", "tab")
+  return opened
+}
+
+describe("x in an environment's YAML", () => {
+  test("shows its session password and request token, read at that moment, and x again masks them", async () => {
+    const { app, runner, scenario } = await environmentYaml()
+    runner.on(environmentRead(scenario)).returns(JSON.stringify(environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN)))
+    app.press("x")
+    await flush()
+    const masked = environmentWith(MASK, MASK)
+    const revealed = { ...masked, spec: environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN).spec }
+    assert.deepEqual(shownObject(app), revealed, "the spec shows both, the annotation still masks them")
+    assert.deepEqual(reads(runner), [environmentRead(scenario)])
+    app.press("x")
+    assert.deepEqual(shownObject(app), masked)
+    assert.deepEqual(reads(runner), [environmentRead(scenario)], "masking reads nothing")
+  })
+})
+
+/** Opens session-lifecycle with the hand-made session selected, its YAML open with the focus in it. */
+async function sessionYaml() {
+  const opened = await open("session-lifecycle")
+  const { app, scenario } = opened
+  scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+  scenario.print("watch.workshopsessions", {
+    type: "MODIFIED",
+    object: sessionWith(scenario, SESSION_PASSWORD, CONFIG_PASSWORD),
+  })
+  press(app, ...TO_SESSION, "4", "tab")
+  return opened
+}
+
+describe("x in a session's YAML", () => {
+  test("shows its dashboard's password, read at that moment, never its config password, and x again masks it", async () => {
+    const { app, runner, scenario } = await sessionYaml()
+    runner.on(sessionRead(scenario)).returns(JSON.stringify(sessionWith(scenario, SESSION_PASSWORD, CONFIG_PASSWORD)))
+    app.press("x")
+    await flush()
+    const masked = withoutManagedFields(sessionWith(scenario, MASK, MASK))
+    const session = masked.spec?.session as Record<string, unknown>
+    const revealed = { ...masked, spec: { ...masked.spec, session: { ...session, password: SESSION_PASSWORD } } }
+    assert.deepEqual(shownObject(app), revealed)
+    assert.ok(!app.screen().join("\n").includes(CONFIG_PASSWORD), "the screen shows the config password")
+    assert.deepEqual(reads(runner), [sessionRead(scenario)])
+    app.press("x")
+    assert.deepEqual(shownObject(app), masked)
+  })
+
+  test("leaves the config password masked whatever is pressed", async () => {
+    const { app, runner, scenario } = await sessionYaml()
+    runner.on(sessionRead(scenario)).returns(JSON.stringify(sessionWith(scenario, SESSION_PASSWORD, CONFIG_PASSWORD)))
+    runner.on("pbcopy").returns("")
+    const shown: string[] = []
+    for (const key of ["x", "x", "x", "w", "y", "1", "x", "y", "2", "x", "4", "x", "shift+tab", "x", "y"]) {
+      app.press(key)
+      await flush()
+      shown.push(app.screen().join("\n"))
+    }
+    for (const screen of shown) {
+      assert.ok(!screen.includes(CONFIG_PASSWORD), screen)
+    }
+    assert.ok(!runner.stdin.some((written) => written.text.includes(CONFIG_PASSWORD)), "a copy holds the config password")
+  })
+})
+
+/** The help line, the screen's last row. */
+function helpLine(app: TestApp) {
+  return (app.screen().at(-1) ?? "").trim()
+}
+
+describe("x on a session or an environment it can't read", () => {
+  test("says only that it couldn't read an environment's password and request token", async () => {
+    const { app, runner, scenario } = await environmentYaml()
+    runner.on(environmentRead(scenario)).fails(`error: it broke near "token": "${REQUEST_TOKEN}"\n`, 1)
+    app.press("x")
+    await flush()
+    assert.equal(helpLine(app), "Couldn't read the password and request token of solo-io-w01.")
+    assert.ok(!app.screen().join("\n").includes(REQUEST_TOKEN))
+    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+  })
+
+  test("says only that it couldn't read a session's password", async () => {
+    const { app, runner, scenario } = await sessionYaml()
+    runner.on(sessionRead(scenario)).returns(`password: ${SESSION_PASSWORD}\n`)
+    app.press("x")
+    await flush()
+    assert.equal(helpLine(app), `Couldn't read the password of ${recordedSession(scenario).metadata.name}.`)
+    assert.ok(!app.screen().join("\n").includes(SESSION_PASSWORD))
+  })
+})
+
+describe("x on a session's or an environment's Status", () => {
+  test("reads nothing and isn't named: their Status shows no credentials", async () => {
+    const { app, runner } = await environmentYaml()
+    app.resize(100, 30)
+    assert.equal(
+      helpLine(app),
+      "↑↓ scroll · w wrap · ←→ tab · 1-4 tab · y copy · x reveal · c context · ? keys · q quit",
+      "the YAML names x",
+    )
+    app.press("1")
+    assert.ok(!helpLine(app).includes("x reveal"), helpLine(app))
+    app.press("x")
+    await flush()
+    assert.deepEqual(reads(runner), [])
+  })
+
+  test("leaves a session's Status as it is, and names x only on its YAML, within 100 columns", async () => {
+    const { app, runner } = await sessionYaml()
+    app.resize(100, 30)
+    assert.equal(
+      helpLine(app),
+      "↑↓ scroll · w wrap · ←→ tab · 1-4 tab · y copy · x reveal · c context · ? keys · q quit",
+      "the YAML names x",
+    )
+    app.press("1")
+    assert.ok(!helpLine(app).includes("x reveal"), helpLine(app))
+    app.resize(140, 40)
+    const status = app.screen().join("\n")
+    assert.ok(!status.includes("Password") && !status.includes(MASK), "the Status shows no password")
+    app.press("x")
+    await flush()
+    assert.deepEqual(reads(runner), [])
+  })
+})
+
+describe("an environment's revealed credentials", () => {
+  test("mask again when the selection leaves the environment, and coming back doesn't show them", async () => {
+    const { app, runner, scenario } = await environmentYaml()
+    runner.on(environmentRead(scenario)).returns(JSON.stringify(environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN)))
+    app.press("x")
+    await flush()
+    assert.ok(app.screen().join("\n").includes(REQUEST_TOKEN))
+    press(app, "shift+tab", "down", "up")
+    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+    assert.ok(!app.screen().join("\n").includes(REQUEST_TOKEN))
+  })
+
+  test("mask again on a context switch", async () => {
+    const runner = createFakeRunner()
+    const old = playScenario(runner, "healthy-install")
+    const next = playScenario(runner, "throwaway-environments", "solo-01")
+    const store = createStore(old.context)
+    const sources = startSources({ runner, context: old.context, store })
+    let app: TestApp | undefined
+    let settling = true
+    const viewer = createViewer({
+      runner,
+      context: old.context,
+      store,
+      sources,
+      platform: "darwin",
+      quit: () => {},
+      redraw: () => {
+        app?.frame.redraw()
+        if (settling) {
+          app?.settle()
+        }
+      },
+    })
+    app = createTestApp({ ...viewer, ...WHOLE })
+    await flush()
+    const environment = { type: "MODIFIED", object: environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN) }
+    old.print("watch.workshopenvironments", environment)
+    runner.on(environmentRead(old)).returns(JSON.stringify(environment.object))
+    press(app, "down", "down", "4", "tab", "x")
+    await flush()
+    assert.ok(app.screen().join("\n").includes(REQUEST_TOKEN))
+
+    // To solo-01 with the picker, from the tree, its changes drawn on the next read, as runApp draws them.
+    press(app, "shift+tab", "c")
+    await flush()
+    app.press("down")
+    settling = false
+    app.press("enter")
+    settling = true
+    await flush()
+    next.print("watch.workshopenvironments", environment)
+    press(app, "down", "down", "4")
+    assert.match(app.screen()[0] ?? "", /^ context solo-01\b/)
+    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+    assert.ok(!app.screen().join("\n").includes(REQUEST_TOKEN))
+  })
+})

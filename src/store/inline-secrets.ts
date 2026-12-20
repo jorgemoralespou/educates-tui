@@ -50,9 +50,22 @@ const INLINE_SECRETS: ReadonlyMap<string, readonly FieldPath[]> = new Map([
 
 /**
  * The masked secrets `x` reveals, by kind, each read from the cluster only when it is revealed:
- * a portal's event access code. A portal's inline admin and robot credentials are never revealed.
+ * a portal's event access code, an environment's sessions' password and request token, and a
+ * session's dashboard's password. A portal's inline admin and robot credentials and a session's
+ * config password are never revealed.
  */
-export const REVEALED_SECRETS: ReadonlyMap<string, readonly FieldPath[]> = new Map([["TrainingPortal", [ACCESS_CODE]]])
+export const REVEALED_SECRETS: ReadonlyMap<string, readonly FieldPath[]> = new Map([
+  ["TrainingPortal", [ACCESS_CODE]],
+  ["WorkshopEnvironment", [SESSION_PASSWORD, REQUEST_TOKEN]],
+  ["WorkshopSession", [SESSION_PASSWORD]],
+])
+
+/** What a message calls each secret `x` reveals. */
+const SECRET_NAMES: readonly { path: FieldPath; name: string }[] = [
+  { path: ACCESS_CODE, name: "access code" },
+  { path: SESSION_PASSWORD, name: "password" },
+  { path: REQUEST_TOKEN, name: "request token" },
+]
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -139,6 +152,12 @@ export function withRevealed(object: KubeObject, revealed: readonly Revealed[]):
 /** Whether `object` sets a secret at `path`, which the store holds masked. */
 export function setsSecret(object: KubeObject, path: FieldPath): boolean {
   return isSecret(heldAt(object, path))
+}
+
+/** What a message calls the secrets at `paths`, as "the password and request token". */
+export function secretNames(paths: readonly FieldPath[]): string {
+  const named = SECRET_NAMES.filter((secret) => paths.some((path) => samePath(path, secret.path)))
+  return `the ${named.map((secret) => secret.name).join(" and ")}`
 }
 
 /**
