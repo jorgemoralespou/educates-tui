@@ -151,7 +151,7 @@
                             },
                             {
                                 "name": "INGRESS_SECRET",
-                                "value": "educates-wildcard-tls"
+                                "value": "REDACTED"
                             },
                             {
                                 "name": "GOOGLE_TRACKING_ID"
