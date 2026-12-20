@@ -4,7 +4,7 @@ import { redact } from "./redact.ts"
 
 describe("redact", () => {
   test("replaces the values of password, token and client-secret keys", () => {
-    const text = JSON.stringify({ password: "fake-one", token: "fake-two", clientSecret: "fake-three" })
+    const text = JSON.stringify({ password: "fake-one", token: "fake-two", clientSecret: "fake-three" }) // betterleaks:allow
     assert.equal(redact(text), '{"password":"REDACTED","token":"REDACTED","clientSecret":"REDACTED"}')
   })
 
