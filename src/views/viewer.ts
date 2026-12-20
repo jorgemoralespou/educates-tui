@@ -10,6 +10,7 @@ import {
   type Key,
   type KeyHelpEntry,
   Listbox,
+  ScrollArea,
   split,
   text,
   truncate,
@@ -318,10 +319,7 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
   const width = Math.max(...keys.map((label) => widthOf(label)))
   return entries.map((entry, at) => {
     const label = keys[at] ?? ""
-    return {
-      value: entry.action,
-      label: `${label}${" ".repeat(width - widthOf(label))}  ${entry.description}`,
-    }
+    return `${label}${" ".repeat(width - widthOf(label))}  ${entry.description}`
   })
 }
 
@@ -632,8 +630,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
 
   function drawFullHelp(frame: Frame) {
     const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, WRAP, SIDEWAYS, STREAM, FILTER]))
-    // The border, the dialog's padding and the list's marker take eight columns around a row.
-    const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
+    // Around a row, the border and a column of padding on each side take four columns, the
+    // scroll bar one, and three more leave a gap before it.
+    const width = Math.max(...rows.map((row) => widthOf(row))) + 8
+    // `center` clips the dialog to the screen: on one too short for every key, it is as tall as the screen.
     Dialog.Root(
       frame,
       {
@@ -646,8 +646,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
       },
       (root) =>
         Dialog.Content(root, center(frame.rect, Math.min(width, frame.rect.columns - 2), rows.length + 2), (content) =>
-          Listbox.Root(frame, { id: "help-keys", label: "Keys", items: rows }, (list) =>
-            Listbox.Content(list, content.rect),
+          // Up and Down scroll the keys when the screen is too short for them, and the scroll
+          // bar shows there is more; the dialog takes the focus to its viewport as it opens.
+          ScrollArea.Root(frame, { id: "help-keys", label: "Keys", lines: rows }, (area) =>
+            ScrollArea.Viewport(area, { ...content.rect, x: content.rect.x + 1, columns: Math.max(0, content.rect.columns - 2) }),
           ),
         ),
     )
