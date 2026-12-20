@@ -1,4 +1,7 @@
 import { type ProcessRunner, runToEnd } from "../runner/process-runner.ts"
+import type { EducatesKind } from "../sources/kube.ts"
+import { RESOURCES } from "../sources/sources.ts"
+import { type Revealed, secretsAt } from "../store/inline-secrets.ts"
 
 /** The Secret that holds a portal's admin credentials. */
 export interface AdminSecret {
@@ -33,6 +36,12 @@ export interface LocalActions {
    * the copy takes. What it resolves to never holds the password.
    */
   copyAdminPassword(secret: AdminSecret): Promise<string>
+  /**
+   * Reads the object of `kind` named `name` from the cluster and gives the secrets it holds at
+   * `paths`, which `x` reveals, keeping nothing else of it; null when it can't be read or holds
+   * none of them.
+   */
+  readSecrets(kind: EducatesKind, name: string, paths: readonly (readonly string[])[]): Promise<Revealed[] | null>
 }
 
 /** The part of a Secret the copy reads. */
@@ -111,6 +120,28 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
     }
   }
 
+  /**
+   * The object of `kind` named `name` as kubectl prints it now, or null when it can't be read.
+   * Why is never said: kubectl's output, and an error made from it, may hold its secrets.
+   */
+  async function readObject(kind: EducatesKind, name: string): Promise<unknown> {
+    const resource = RESOURCES.find((candidate) => candidate.kind === kind)?.resource
+    if (resource === undefined) {
+      return null
+    }
+    const read = await runToEnd(options.runner, "kubectl", ["--context", options.context, "get", resource, name, "-o", "json"])
+    // A read stopped by a context switch shows nothing, however far it got.
+    if (read.code !== 0 || read.stopped) {
+      return null
+    }
+    try {
+      const parsed: unknown = JSON.parse(read.stdout)
+      return parsed
+    } catch {
+      return null
+    }
+  }
+
   return {
     open: async (url) => {
       const command = OPEN.get(options.platform)
@@ -131,6 +162,10 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
         return `Couldn't read the admin password of ${secret.portal}.`
       }
       return (await toClipboard(password)) ?? `Copied the admin password of ${secret.portal}.`
+    },
+    readSecrets: async (kind, name, paths) => {
+      const secrets = secretsAt(await readObject(kind, name), paths)
+      return secrets.length > 0 ? secrets : null
     },
   }
 }

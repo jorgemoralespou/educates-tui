@@ -2,7 +2,7 @@ import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
-import { SECRET_MASK } from "../store/inline-secrets.ts"
+import { ACCESS_CODE, type Revealed, SECRET_MASK, samePath, withRevealed } from "../store/inline-secrets.ts"
 import type { Health, InstallerCondition, InstallerStatus } from "../store/installer.ts"
 import { HEALTH, type NodeDetails, type SessionCount, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
@@ -115,6 +115,14 @@ export interface DetailsPane {
   focused(): boolean
   /** The highlighted field of the Status drawn last, or null when it has none: what a copy takes. */
   field(): StatusField | null
+  /**
+   * Asks to show the secrets `x` reveals on the node drawn last, and gives what shows them once
+   * they are read: what it is given shows in place of their masks, unless the pane has masked
+   * them or moved to another node since, and null shows nothing.
+   */
+  revealing(): (revealed: readonly Revealed[] | null) => void
+  /** Masks the secrets shown or asked for; false when there were none. */
+  mask(): boolean
 }
 
 /** A count of sessions by phase on one line, or "none". */
@@ -207,11 +215,18 @@ function adminPasswordField(
   return { label: "Admin password", value: `${SECRET_MASK}  y copies it`, adminSecret: { portal, namespace, name: secret } }
 }
 
-/** A portal's event access code, which the Status shows masked, with the key that reveals it. */
-function accessCodeField(accessCode: boolean): StatusField {
-  return accessCode
+/**
+ * A portal's event access code, which the Status shows masked, with the key that reveals it, or
+ * as `revealed` holds it once `x` has read it.
+ */
+function accessCodeField(accessCode: boolean, revealed: readonly Revealed[]): StatusField {
+  if (!accessCode) {
+    return { label: "Access code", value: NONE }
+  }
+  const code = revealed.find((secret) => samePath(secret.path, ACCESS_CODE))?.value
+  return code === undefined
     ? { label: "Access code", value: `${SECRET_MASK}  x reveals it`, masked: true }
-    : { label: "Access code", value: NONE }
+    : { label: "Access code", value: code }
 }
 
 /** A list of names, one a line, or "–" when there are none. */
@@ -223,7 +238,7 @@ function names(values: readonly string[]) {
  * The Status fields of a node, by its kind. Each case reads the details it narrows to one kind:
  * natively, only a single kind's case narrows the union.
  */
-function statusFields(theme: Theme, details: NodeDetails): StatusField[] {
+function statusFields(theme: Theme, details: NodeDetails, revealed: readonly Revealed[]): StatusField[] {
   switch (details.kind) {
     case "TrainingPortal":
       return [
@@ -234,7 +249,7 @@ function statusFields(theme: Theme, details: NodeDetails): StatusField[] {
         { label: "Workshops", value: names(details.workshops) },
         { label: "Environments", value: String(details.environments) },
         { label: "Sessions", value: sessionCounts(details.sessions) },
-        accessCodeField(details.accessCode),
+        accessCodeField(details.accessCode, revealed),
         adminPasswordField(details.name, details.namespace, details.adminSecret),
       ]
     case "WorkshopEnvironment":
@@ -339,6 +354,8 @@ export function createDetailsPane(
   let highlighted = 0
   /** Whether the next draw scrolls the highlighted field into view: after it moved. */
   let reveal = false
+  /** The secrets `x` asked to show on the node drawn last, and once read, what they are. */
+  let shownSecrets: { values: readonly Revealed[] } | null = null
 
   /** Scrolls so that every row of the highlighted field is in view, or its first when it's taller. */
   function revealHighlighted(rows: readonly StatusRow[], height: number) {
@@ -453,13 +470,21 @@ export function createDetailsPane(
     )
   }
 
-  /** The YAML of the node `selected` names, or null when it has no object: the strip's is its resources'. */
+  /** The secrets `x` revealed on the node drawn last. */
+  function revealed() {
+    return shownSecrets?.values ?? []
+  }
+
+  /**
+   * The YAML of the node `selected` names, with the secrets `x` revealed, or null when it has no
+   * object: the strip's is its resources'.
+   */
   function yamlFor(selected: string, health: Health | null) {
     if (health) {
       return yamlOfAll(health.resources.flatMap((resource) => (resource.object ? [resource.object] : [])))
     }
     const object = store.object(selected)
-    return object ? yamlOf(object) : null
+    return object ? yamlOf(withRevealed(object, revealed())) : null
   }
 
   function draw(frame: Frame, rect: Rect, selected: string, marked: boolean) {
@@ -469,6 +494,8 @@ export function createDetailsPane(
       offset = 0
       yamlOffset = 0
       yamlColumn = 0
+      // Another node masks what x revealed.
+      shownSecrets = null
     }
     const strip = selected === HEALTH
     const details = strip ? null : store.details(selected)
@@ -513,7 +540,7 @@ export function createDetailsPane(
     } else if (health) {
       drawStatus(frame, body, healthFields(frame.theme, health), marked)
     } else {
-      drawStatus(frame, body, details ? statusFields(frame.theme, details) : null, marked)
+      drawStatus(frame, body, details ? statusFields(frame.theme, details, revealed()) : null, marked)
     }
     hasFocus = refocused(frame, BODY) || hasFocus
   }
@@ -607,5 +634,19 @@ export function createDetailsPane(
     showsAge: () => agesShown,
     focused: () => hasFocus,
     field: () => fields[highlighted] ?? null,
+    revealing: () => {
+      const asked: { values: readonly Revealed[] } = { values: [] }
+      shownSecrets = asked
+      return (values) => {
+        if (shownSecrets === asked) {
+          shownSecrets = values === null ? null : { values }
+        }
+      }
+    },
+    mask: () => {
+      const shown = shownSecrets !== null
+      shownSecrets = null
+      return shown
+    },
   }
 }

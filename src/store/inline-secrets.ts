@@ -1,4 +1,4 @@
-import type { KubeObject } from "../sources/kube.ts"
+import type { EducatesKind, KubeObject } from "../sources/kube.ts"
 
 /** What a portal's inline password or client secret shows in place of its value: the Status's mask. */
 export const SECRET_MASK = "••••••••"
@@ -73,6 +73,42 @@ function masked(value: unknown): unknown {
     (object, path) => updated(object, path, (held) => (isSecret(held) ? SECRET_MASK : held)),
     value,
   )
+}
+
+/**
+ * The masked secrets `x` reveals, by kind, each read from the cluster only when it is revealed:
+ * a portal's event access code. The inline admin and robot credentials are never revealed.
+ */
+export const REVEALED_SECRETS: ReadonlyMap<EducatesKind, readonly (readonly string[])[]> = new Map([
+  ["TrainingPortal", [ACCESS_CODE]],
+])
+
+/** Whether two paths name the same field. */
+export function samePath(one: readonly string[], other: readonly string[]): boolean {
+  return one.length === other.length && one.every((key, at) => key === other[at])
+}
+
+/** A secret `x` shows in place of its mask: where the object holds it, and its value as read. */
+export interface Revealed {
+  path: readonly string[]
+  value: string
+}
+
+/** The secrets `object`, as kubectl printed it, holds at `paths`, for `x` to show. */
+export function secretsAt(object: unknown, paths: readonly (readonly string[])[]): Revealed[] {
+  return paths.flatMap((path) => {
+    const value = heldAt(object, path)
+    return isSecret(value) ? [{ path, value }] : []
+  })
+}
+
+/** `object` with each revealed secret in place of the mask the store holds at its path. */
+export function withRevealed(object: KubeObject, revealed: readonly Revealed[]): KubeObject {
+  const shown = revealed.reduce<unknown>(
+    (value, secret) => updated(value, secret.path, (held) => (held === SECRET_MASK ? secret.value : held)),
+    object,
+  )
+  return shown === object ? object : (shown as KubeObject)
 }
 
 /** Whether `object` sets a secret at `path`, which the store holds masked. */

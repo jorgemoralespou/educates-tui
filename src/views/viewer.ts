@@ -20,6 +20,8 @@ import { createLocalActions } from "../actions/local-actions.ts"
 import { listContexts } from "../launch.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Sources } from "../sources/sources.ts"
+import type { EducatesKind } from "../sources/kube.ts"
+import { REVEALED_SECRETS, setsSecret } from "../store/inline-secrets.ts"
 import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
@@ -69,6 +71,8 @@ const TABS = "tabs"
 const WRAP = "wrap"
 /** The scope of the keys that scroll an unwrapped view sideways, in the place of the tabs' keys. */
 const SIDEWAYS = "sideways"
+/** The scope of `x`, while the focused Status or YAML shows a secret it reveals. */
+const REVEAL = "reveal"
 /** The scope of the keys that work while the stream pane has the focus. */
 const STREAM = "stream"
 /** The scope of the keys that work while the stream's filter input has the focus. */
@@ -157,6 +161,7 @@ const keymap = createKeymap([
   { keys: "left", action: "previous-tab", description: "previous tab", scope: TABS },
   { keys: "right", action: "next-tab", description: "next tab", scope: TABS },
   { keys: "w", action: "wrap", description: "wrap or unwrap long lines", scope: WRAP },
+  { keys: "x", action: "reveal", description: "reveal or mask the access code", scope: REVEAL },
   // While the focused view is unwrapped, this scope takes the tabs' place: Left and Right scroll it.
   { keys: "left", action: "scroll-left", description: "scroll an unwrapped view left", scope: SIDEWAYS },
   { keys: "right", action: "scroll-right", description: "scroll an unwrapped view right", scope: SIDEWAYS },
@@ -211,6 +216,7 @@ const HELP_LINE: readonly LineEntry[] = [
   { actions: [...TAB_KEYS.keys()], words: "tab", only: "node" },
   { actions: ["open"], words: "open", only: "node" },
   { actions: ["copy"], words: "copy", only: "node" },
+  { actions: ["reveal"], words: "reveal", only: "node" },
   { actions: ["contexts"], words: "context" },
   { actions: ["help"], words: "keys" },
   { actions: ["quit"], words: "quit" },
@@ -439,6 +445,57 @@ export function createViewer(options: ViewerOptions): AppOptions {
     }
   }
 
+  /**
+   * What `x` reveals on the node the details pane shows, in the tab that has the focus: a
+   * portal's access code on its Status or YAML, when it sets one. Null when it reveals nothing
+   * there.
+   */
+  function revealTarget(scope: string | undefined) {
+    const parts = splitNodeId(selectedNode())
+    const object = options.store.object(selectedNode())
+    if (!parts || !object || stripSelected) {
+      return null
+    }
+    const kind = parts.kind as EducatesKind
+    if (!(scope === YAML || (scope === DETAILS && kind === "TrainingPortal"))) {
+      return null
+    }
+    const paths = (REVEALED_SECRETS.get(kind) ?? []).filter((path) => setsSecret(object, path))
+    return paths.length > 0 ? { kind, name: parts.name, paths } : null
+  }
+
+  /**
+   * Masks the secrets `x` revealed on the node the details pane shows, or reads them from the
+   * cluster and shows them in place of their masks. What is read never reaches the store, the
+   * stream or a message: a read that fails says so in a fixed message.
+   */
+  function toggleReveal() {
+    if (views.details.mask()) {
+      return true
+    }
+    const target = revealTarget(focusedScope())
+    if (!target) {
+      return false
+    }
+    const show = views.details.revealing()
+    const started = views
+    void started.actions
+      .readSecrets(target.kind, target.name, target.paths)
+      .catch(() => null)
+      .then((secrets) => {
+        // A read stopped by a context switch shows nothing.
+        if (views !== started) {
+          return
+        }
+        show(secrets)
+        if (secrets === null) {
+          message = `Couldn't read the access code of ${target.name}.`
+        }
+        options.redraw()
+      })
+    return true
+  }
+
   /** Opens the context picker on the context in view, and reads the kubeconfig's contexts for it. */
   function openPicker() {
     const read = ++reads
@@ -526,6 +583,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
       }
       return views.details.sideways(sideways)
     }
+    if (action === "reveal") {
+      return toggleReveal()
+    }
     if (action === "open") {
       open()
     } else if (action === "copy") {
@@ -596,14 +656,17 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (scope === STREAM) {
       return views.stream.wrapped() ? [scope, WRAP] : [scope, WRAP, SIDEWAYS]
     }
+    const reveal = revealTarget(scope) ? [REVEAL] : []
     if (scope === EVENTS || scope === YAML) {
-      return [scope, WRAP, views.details.unwrapped() ? SIDEWAYS : TABS]
+      return [scope, WRAP, views.details.unwrapped() ? SIDEWAYS : TABS, ...reveal]
     }
-    return [scope, TABS]
+    return [scope, TABS, ...reveal]
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, WRAP, SIDEWAYS, STREAM, FILTER]))
+    const rows = helpRows(
+      keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, WRAP, SIDEWAYS, REVEAL, STREAM, FILTER]),
+    )
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(
