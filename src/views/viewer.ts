@@ -99,10 +99,12 @@ const TAB_KEYS = new Map<string, TabName>([
   ["yaml", "yaml"],
 ])
 
-/** The rows the YAML scrolls, by the action of the keys that stand for them. */
+/** The rows the YAML scrolls, by the action of the keys that stand for them: as far as it goes to its top or bottom. */
 const SCROLLS = new Map<string, number>([
   ["scroll-up", -1],
   ["scroll-down", 1],
+  ["scroll-top", -Infinity],
+  ["scroll-bottom", Infinity],
 ])
 
 /** The tabs Left and Right move to, by the action of the keys: the previous one or the next. */
@@ -149,10 +151,12 @@ const keymap = createKeymap([
   { keys: "down", action: "next-event", description: "next event", scope: EVENTS },
   { keys: "up", action: "previous-pod", description: "previous pod", scope: PODS },
   { keys: "down", action: "next-pod", description: "next pod", scope: PODS },
-  // The YAML's viewport scrolls with the arrows itself while it has the focus; while the strip
-  // has it, the app scrolls the YAML with them.
+  // The YAML's viewport scrolls with the arrows, Home and End itself while it has the focus; while
+  // the strip has it, the app scrolls the YAML with them.
   { keys: "up", action: "scroll-up", description: "scroll up", scope: YAML },
   { keys: "down", action: "scroll-down", description: "scroll down", scope: YAML },
+  { keys: "home", action: "scroll-top", description: "scroll to the top", scope: YAML },
+  { keys: "end", action: "scroll-bottom", description: "scroll to the bottom", scope: YAML },
   { keys: "up", action: "stream-up", description: "scroll up", scope: STREAM },
   { keys: "down", action: "stream-down", description: "scroll down", scope: STREAM },
   // The explorer leaves Left and Right to the app, and the strip, the Status, the tables and the
@@ -205,6 +209,7 @@ const HELP_LINE: readonly LineEntry[] = [
   { actions: ["scroll-up", "scroll-down"], words: "scroll" },
   { actions: ["stream-up", "stream-down"], words: "scroll" },
   { actions: ["scroll-left", "scroll-right"], words: "scroll" },
+  { actions: ["scroll-top", "scroll-bottom"], words: "top/bottom" },
   { actions: ["wrap"], words: "wrap" },
   { actions: ["filter-stream"], words: "filter", only: "stream" },
   { actions: ["follow"], words: "follow", only: "stream" },
@@ -768,7 +773,12 @@ export function createViewer(options: ViewerOptions): AppOptions {
     } else {
       const scope = focusedScope()
       const url = urlOf(selectedNode())
-      /** Whether the help line offers a key: not one for a tab or a URL the node lacks, nor Left and Right for one tab. */
+      /**
+       * Whether the help line offers a key: not one for a tab or a URL the node lacks, nor Left
+       * and Right for one tab. Home and End on the YAML are named while the strip has the focus,
+       * whose YAML they act on through the app; the YAML's own viewport takes them itself, as it
+       * does the page keys, which its line leaves to the full help.
+       */
       const offered = (entry: KeyHelpEntry) => {
         const tab = TAB_KEYS.get(entry.action)
         if (tab) {
@@ -776,6 +786,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
         }
         if (TAB_STEPS.has(entry.action)) {
           return detailsDrawn && views.details.tabs().length > 1
+        }
+        if (entry.action === "scroll-top" || entry.action === "scroll-bottom") {
+          return stripFocused
         }
         return entry.action !== "open" || (url !== undefined && url !== "")
       }

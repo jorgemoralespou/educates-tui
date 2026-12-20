@@ -137,12 +137,18 @@ describe("the help line", () => {
     const strip = [helpLine(app)]
     app.press("right")
     strip.push(helpLine(app))
-    const tabs = [
+    app.press("w")
+    strip.push(helpLine(app))
+    assert.deepEqual(workshop, [
       "↑↓ field · home/end first/last · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
       "↑↓ scroll · w wrap · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
-    ]
-    assert.deepEqual(workshop, tabs, "a workshop's")
-    assert.deepEqual(strip, tabs, "the strip's")
+    ], "a workshop's")
+    // The YAML's own viewport takes Home and End too, which only the strip's line names.
+    assert.deepEqual(strip, [
+      "↑↓ field · home/end first/last · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
+      "↑↓ scroll · home/end top/bottom · w wrap · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
+      "↑↓←→ scroll · home/end top/bottom · w wrap · 1/4 tab · y copy · c context · ? keys · q quit",
+    ], "the strip's")
   })
 
   test("names only the filter's keys while it is typed in", async () => {
@@ -181,6 +187,8 @@ describe("the help line", () => {
       "up previous event",
       "up previous pod",
       "up scroll up",
+      "home scroll to the top",
+      "end scroll to the bottom",
       "left previous tab",
       "right next tab",
       "w wrap or unwrap long lines",
