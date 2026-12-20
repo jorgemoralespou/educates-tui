@@ -155,6 +155,19 @@ function pane(app: TestApp) {
   )
 }
 
+/** The open tab's label, which the tab row draws underlined. */
+function openTab(app: TestApp) {
+  const x = detailsColumn(app)
+  const row = app.screen()[2] ?? ""
+  let label = ""
+  for (let at = x + 1; at < row.length; at++) {
+    if (app.cell(at, 2).underline) {
+      label += row[at]
+    }
+  }
+  return label.trim()
+}
+
 /** The details pane's title, in its top border. */
 function title(app: TestApp) {
   const top = (app.screen()[1] ?? "").slice(detailsColumn(app))
@@ -213,6 +226,89 @@ describe("Warning Events in the stream", () => {
     const { app, scenario } = await open((base) => [base])
     scenario.release()
     assert.ok(!stream(app).some((line) => line.includes("kagent-lck5z")), stream(app).join("\n"))
+  })
+})
+
+/** The stream pane's rows inside its border and padding, with their indentation, without the scroll bar. */
+function streamRows(app: TestApp) {
+  const screen = app.screen()
+  const top = app.find("Activity")?.y
+  assert.ok(top !== undefined, "the stream pane is drawn")
+  const bottom = screen.findIndex((line, row) => row > top && line.startsWith("╰"))
+  return screen.slice(top + 1, bottom).map((line) => line.slice(2).replace(/│$/, "").replace(/┃?\s*$/, "").trimEnd())
+}
+
+describe("long entries in the stream", () => {
+  afterEach(() => mock.timers.reset())
+
+  test("wrap onto the rows they need, each row after the first in from the time, in the entry's colour", async () => {
+    const { app } = await open(registryEvents, { columns: 120, rows: 30 })
+    assert.deepEqual(streamRows(app), [
+      "16:40:00  Pod registry-5c8d  Unhealthy ×5: Readiness probe errored and resulted in unknown state: rpc error: code =",
+      "          Canceled desc = context canceled",
+      `16:50:12  Pod registry-5c8d  BackOff ×3: ${BACK_OFF}`,
+      "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions · 11 workshops",
+      "16:56:25  WorkshopSession solo-io-w05-7ctf  created",
+      "",
+      "",
+    ])
+    const rest = app.find("Canceled desc")
+    assert.ok(rest)
+    assert.equal(app.cell(rest.x, rest.y).fg, YELLOW)
+  })
+
+  test("keep the newest entry's every row in view, and the stream scrolls a row at a time", async () => {
+    // The stream is 75 columns wide: an entry's text wraps at 65.
+    const { app } = await open(registryEvents, { columns: 80, rows: 30 })
+    const newest = [
+      "          resulted in unknown state: rpc error: code = Canceled desc =",
+      "          context canceled",
+      "16:50:12  Pod registry-5c8d  BackOff ×3: Back-off restarting failed",
+      "          container registry in pod registry-5c8d",
+      "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions ·",
+      "          11 workshops",
+      "16:56:25  WorkshopSession solo-io-w05-7ctf  created",
+    ]
+    assert.deepEqual(streamRows(app), newest)
+    press(app, "tab", "tab", "up")
+    assert.deepEqual(streamRows(app), [
+      "16:40:00  Pod registry-5c8d  Unhealthy ×5: Readiness probe errored and",
+      ...newest.slice(0, 6),
+    ])
+    app.press("down")
+    assert.deepEqual(streamRows(app), newest)
+  })
+
+  test("w puts each entry on one row, cut at the pane's edge, Right and Left scrolling its text sideways, the Events tab left wrapped", async () => {
+    // Unwrapped, the text after the time is 66 columns wide: Right scrolls it 33 at a time.
+    const { app } = await open(registryEvents, { columns: 80, rows: 30 })
+    press(app, ...ENVIRONMENT, "2", "tab", "tab", "w")
+    const rows = () => streamRows(app).slice(0, 4)
+    assert.deepEqual(rows(), [
+      "16:40:00  Pod registry-5c8d  Unhealthy ×5: Readiness probe errored and resu…",
+      "16:50:12  Pod registry-5c8d  BackOff ×3: Back-off restarting failed contain…",
+      "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions · …",
+      "16:56:25  WorkshopSession solo-io-w05-7ctf  created",
+    ])
+    app.press("right")
+    assert.deepEqual(rows(), [
+      "16:40:00  Readiness probe errored and resulted in unknown state: rpc error:…",
+      "16:50:12  ck-off restarting failed container registry in pod registry-5c8d",
+      "16:56:25   11 environments · 0 sessions · 11 workshops",
+      "16:56:25   created",
+    ])
+    // The probe's entry is the widest in view: Right stops at its end.
+    press(app, "right", "right")
+    assert.deepEqual(rows().slice(0, 2), [
+      "16:40:00   unknown state: rpc error: code = Canceled desc = context canceled",
+      "16:50:12  stry in pod registry-5c8d",
+    ])
+    press(app, "left", "left", "left")
+    assert.match(rows()[0] ?? "", /^16:40:00  Pod registry-5c8d /, "Left stops at the text's start")
+
+    app.press("shift+tab")
+    assert.ok(pane(app).includes("Back-off restarting failed container"), "the Events tab is still wrapped")
+    assert.ok(pane(app).includes("registry in pod registry-5c8d"))
   })
 })
 
@@ -320,7 +416,7 @@ describe("the Events tab", () => {
     assert.ok(help().startsWith("↑↓ move · enter expand"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("↑↓ move · ←→ tab · 1-4 tab"), help())
+    assert.ok(help().startsWith("↑↓ move · w wrap · ←→ tab · 1-4 tab"), help())
     assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /)
     app.press("down")
     assert.match(highlighted()[0] ?? "", /^16:40:00 Unhealthy /)
@@ -335,6 +431,103 @@ describe("the Events tab", () => {
 
     app.press("shift+tab")
     assert.ok(help().startsWith("↑↓ move · enter expand"), help())
+  })
+
+  test("shows the highlighted Event's whole message, wrapped, below the table, following the highlight", async () => {
+    // The details pane is 68 columns inside, which leaves 21 to the Message column.
+    const { app } = await open(registryEvents, { columns: 120, rows: 30 })
+    press(app, ...ENVIRONMENT, "2")
+    const table = pane(app).slice(2, 5)
+    assert.deepEqual(table, [
+      "Time Reason Object Message Count",
+      "16:50:12 BackOff pod/registry-5c8d Back-off restarting … 3",
+      "16:40:00 Unhealthy pod/registry-5c8d Readiness probe erro… 5",
+    ])
+    const below = () => pane(app).slice(5, 8)
+    assert.deepEqual(below(), ["", BACK_OFF, ""], "the first Event's, while the tree has the focus")
+    press(app, "tab", "down")
+    assert.deepEqual(below(), [
+      "",
+      "Readiness probe errored and resulted in unknown state: rpc error:",
+      "code = Canceled desc = context canceled",
+    ])
+    app.press("up")
+    assert.deepEqual(below(), ["", BACK_OFF, ""])
+    assert.deepEqual(pane(app).slice(2, 5), table, "the table keeps its rows")
+  })
+
+  test("w unwraps it, leaving one row to each Event, whose messages Right and Left scroll sideways, in the place of cycling the tabs", async () => {
+    const { app } = await open(registryEvents, { columns: 120, rows: 30 })
+    press(app, ...ENVIRONMENT, "2", "tab", "w")
+    assert.deepEqual(pane(app).slice(2, 6), [
+      "Time Reason Object Message Count",
+      "16:50:12 BackOff pod/registry-5c8d Back-off restarting … 3",
+      "16:40:00 Unhealthy pod/registry-5c8d Readiness probe erro… 5",
+      "",
+    ])
+    assert.ok(!pane(app).includes(BACK_OFF), "no message shows below the table")
+    // The Message column is 21 wide: Right scrolls it 10 columns at a time.
+    app.press("right")
+    assert.deepEqual(pane(app).slice(3, 5), [
+      "16:50:12 BackOff pod/registry-5c8d estarting failed con… 3",
+      "16:40:00 Unhealthy pod/registry-5c8d probe errored and re… 5",
+    ])
+    assert.equal(openTab(app), "2 Events", "the Events tab stays open")
+    app.press("left")
+    app.press("left")
+    assert.match(pane(app)[3] ?? "", / Back-off restarting … 3$/, "Left stops at the messages' start")
+    // The probe's message, 105 columns, is the longest: Right stops at its end.
+    for (let at = 0; at < 20; at++) {
+      app.press("right")
+    }
+    assert.deepEqual(pane(app).slice(3, 5), [
+      "16:50:12 BackOff pod/registry-5c8d 3",
+      "16:40:00 Unhealthy pod/registry-5c8d sc = context canceled 5",
+    ])
+    app.press("w")
+    assert.match(pane(app)[3] ?? "", / Back-off restarting … 3$/, "w wraps it again, from the messages' start")
+    assert.deepEqual(pane(app).slice(5, 7), ["", BACK_OFF])
+    app.press("right")
+    assert.equal(openTab(app), "3 Pods", "wrapped, Right cycles the tabs")
+  })
+
+  test("cuts a message taller than the room below the table on its last row, with an ellipsis", async () => {
+    const long = Array.from({ length: 40 }, (_, at) => `word${at}`).join(" ").repeat(2)
+    const withLong = (base: WatchDocument) => [
+      warning(base, { name: "registry.3", namespace: "solo-io-w05", about: { kind: "Pod", name: "registry-5c8d" }, message: long, last: at(16, 55) }),
+    ]
+    // The tab has 8 rows: the table takes its 2, and the message the 5 after an empty one.
+    const { app } = await open(withLong, { columns: 120, rows: 20 })
+    press(app, ...ENVIRONMENT, "2")
+    const rows = pane(app).slice(2)
+    assert.equal(rows.length, 8)
+    assert.match(rows[1] ?? "", /^16:55:00 Unhealthy /)
+    assert.equal(rows[2], "")
+    assert.equal(rows[3], "word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10")
+    assert.match(rows[7] ?? "", /^word\d+ .*…$/, "the pane's last row ends the message with an ellipsis")
+  })
+
+  test("keeps w's choice across nodes and tabs, leaving the YAML as it was", async () => {
+    const pod = { kind: "Pod", name: "training-portal-0" }
+    const withPortal = (base: WatchDocument) => [
+      ...registryEvents(base),
+      warning(base, { name: "portal.1", namespace: "solo-io-ui", about: pod, reason: "BackOff", message: BACK_OFF, last: at(16, 30) }),
+    ]
+    const { app } = await open(withPortal, { columns: 120, rows: 30 })
+    /** Whether a message shows below the table. */
+    const message = () => pane(app).some((row) => row === BACK_OFF || row.startsWith("Readiness"))
+    press(app, ...ENVIRONMENT, "2", "tab", "w", "shift+tab")
+    assert.equal(message(), false, "the environment's Events are unwrapped")
+    press(app, "up", "up", "up", "up", "up")
+    assert.equal(title(app), "TrainingPortal solo-io")
+    assert.match(pane(app)[3] ?? "", /^16:30:00 BackOff pod\/training-portal-0 /)
+    assert.equal(message(), false, "so are the portal's")
+
+    press(app, "4", "tab", "right")
+    assert.equal(openTab(app), "1 Status", "the YAML is wrapped: Right cycles the tabs")
+    press(app, "2", "right")
+    assert.equal(openTab(app), "2 Events", "the Events are still unwrapped: Right scrolls them")
+    assert.equal(message(), false)
   })
 
   test("lists 2 and its keys in the full help", async () => {

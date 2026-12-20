@@ -313,7 +313,7 @@ describe("the stream's filter and follow keys", () => {
     assert.ok(!helpLine(app).includes("filter"), `the tree has the focus: ${helpLine(app)}`)
     app.press("tab")
     app.press("tab")
-    assert.match(helpLine(app), /^↑↓ scroll · \/ filter · f follow · m maximize · a hide · /)
+    assert.match(helpLine(app), /^↑↓ scroll · w wrap · \/ filter · f follow · m maximize · a hide · /)
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
     for (const row of ["/ filter stream", "f follow node", "enter keep filter", "escape clear filter"]) {

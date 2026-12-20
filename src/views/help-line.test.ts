@@ -100,10 +100,28 @@ describe("the help line", () => {
     })
     assert.deepEqual(Object.fromEntries(lines), {
       Status: "↑↓ field · home/end first/last · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
-      Events: "↑↓ move · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
+      Events: "↑↓ move · w wrap · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
       Pods: "↑↓ move · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
-      YAML: "↑↓ scroll · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
+      YAML: "↑↓ scroll · w wrap · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
     })
+  })
+
+  test("names the sideways scroll in the place of the tabs' keys while a view is unwrapped, Up and Down's with it when both scroll", async () => {
+    const { app } = await open("healthy-install")
+    press(app, "down", "2", "tab", "w")
+    const events = helpLine(app)
+    press(app, "w", "4", "w")
+    const yaml = helpLine(app)
+    press(app, "w", "tab", "w")
+    const stream = helpLine(app)
+    assert.deepEqual(
+      { events, yaml, stream },
+      {
+        events: "↑↓ move · ←→ scroll · w wrap · 1-4 tab · o open · y copy · c context · ? keys · q quit",
+        yaml: "↑↓←→ scroll · w wrap · 1-4 tab · o open · y copy · c context · ? keys · q quit",
+        stream: "↑↓←→ scroll · w wrap · / filter · f follow · m maximize · a hide · c context · ? keys · q quit",
+      },
+    )
   })
 
   test("fits on a workshop's Status and YAML, and on the strip's", async () => {
@@ -121,7 +139,7 @@ describe("the help line", () => {
     strip.push(helpLine(app))
     const tabs = [
       "↑↓ field · home/end first/last · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
-      "↑↓ scroll · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
+      "↑↓ scroll · w wrap · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
     ]
     assert.deepEqual(workshop, tabs, "a workshop's")
     assert.deepEqual(strip, tabs, "the strip's")
@@ -165,6 +183,9 @@ describe("the help line", () => {
       "up scroll up",
       "left previous tab",
       "right next tab",
+      "w wrap or unwrap long lines",
+      "left scroll an unwrapped view left",
+      "right scroll an unwrapped view right",
       "enter keep filter",
       "escape clear filter",
       "up previous context",
@@ -183,6 +204,6 @@ describe("the help line", () => {
     const { app } = await open("healthy-install")
     press(app, "down", "tab", "tab")
     assert.equal(app.focused(), "stream/viewport")
-    assert.equal(helpLine(app), "↑↓ scroll · / filter · f follow · m maximize · a hide · c context · ? keys · q quit")
+    assert.equal(helpLine(app), "↑↓ scroll · w wrap · / filter · f follow · m maximize · a hide · c context · ? keys · q quit")
   })
 })

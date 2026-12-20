@@ -34,6 +34,19 @@ async function open(name: string, size = { columns: 120, rows: 30 }) {
   return { app, scenario }
 }
 
+/** The open tab's label, which the tab row draws underlined. */
+function openTab(app: TestApp) {
+  const x = detailsColumn(app)
+  const row = app.screen()[2] ?? ""
+  let label = ""
+  for (let at = x + 1; at < row.length; at++) {
+    if (app.cell(at, 2).underline) {
+      label += row[at]
+    }
+  }
+  return label.trim()
+}
+
 /** The column of the details pane's left border: the second box on the explorer's top row. */
 function detailsColumn(app: TestApp) {
   const top = app.screen()[1] ?? ""
@@ -263,7 +276,7 @@ describe("the YAML tab's scrolling", () => {
     app.press("down")
     app.press("4")
     app.press("tab")
-    assert.equal(help(), "↑↓ scroll · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit")
+    assert.equal(help(), "↑↓ scroll · w wrap · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit")
     app.press("1")
     assert.ok(help().startsWith("↑↓ field · "), help())
     // Tall enough for every key.
@@ -304,6 +317,88 @@ describe("the YAML tab's scrolling", () => {
     app.press("down")
     assert.equal(tabRows(app)[0], "apiVersion: training.educates.dev/v1beta1")
     assert.equal(tabRows(app)[1], "kind: WorkshopEnvironment")
+  })
+})
+
+describe("the YAML tab, unwrapped", () => {
+  /** The portal's kopf annotation, one line of 1,255 columns, cut at the pane's 67 columns. */
+  const HANDLED = '      {"spec":{"portal":{"logo":"/static/workshops/theme/logo.svg"…'
+  /** The rows the annotation's line wraps onto, as the pane starts. */
+  const WRAPPED = [
+    '      {"spec":{"portal":{"logo":"/static/workshops/theme/logo.svg',
+    '        ","registration":{"enabled":false,"type":"one-step"},"sessi',
+  ]
+
+  /** Opens the portal's YAML with the focus in it. */
+  async function portalYaml() {
+    const opened = await open("healthy-install", { columns: 120, rows: 240 })
+    for (const key of ["down", "4", "tab"]) {
+      opened.app.press(key)
+    }
+    return opened
+  }
+
+  test("w puts each line on one row, cut at the pane's edge, and w wraps them again", async () => {
+    const { app } = await portalYaml()
+    assert.deepEqual(tabRows(app).slice(5, 7), WRAPPED, "the YAML starts wrapped")
+    app.press("w")
+    assert.deepEqual(tabRows(app).slice(4, 7), [
+      "    kopf.zalando.org/last-handled-configuration: |",
+      HANDLED,
+      "    kubectl.kubernetes.io/last-applied-configuration: |",
+    ])
+    app.press("w")
+    assert.deepEqual(tabRows(app).slice(5, 7), WRAPPED)
+  })
+
+  test("scrolls sideways with Right and Left, half the pane at a time, in the place of cycling the tabs", async () => {
+    const { app } = await portalYaml()
+    app.press("w")
+    const annotations = () => [tabRows(app)[5], tabRows(app)[7]]
+    app.press("right")
+    assert.deepEqual(annotations(), [
+      '/static/workshops/theme/logo.svg","registration":{"enabled":false,…',
+      'cates.dev/v1beta1","kind":"TrainingPortal","metadata":{"annotation…',
+    ])
+    assert.equal(tabRows(app)[1], "", "a line shorter than the offset shows nothing")
+    assert.equal(openTab(app), "4 YAML", "the YAML stays open")
+    app.press("left")
+    assert.deepEqual(annotations(), [HANDLED, '      {"apiVersion":"training.educates.dev/v1beta1","kind":"Traini…'])
+    app.press("left")
+    assert.equal(tabRows(app)[5], HANDLED, "Left stops at the lines' start")
+
+    // The last-applied line, 1,358 columns, is the widest: Right stops at its end.
+    for (let at = 0; at < 50; at++) {
+      app.press("right")
+    }
+    assert.deepEqual(annotations(), ["", 'l":0,"name":"lab-c02-delegate-from-a-coding-agent","reserved":0}]}}'])
+    assert.equal(openTab(app), "4 YAML")
+  })
+
+  test("w unwraps it only while it has the focus", async () => {
+    const { app } = await portalYaml()
+    app.press("shift+tab")
+    app.press("w")
+    assert.deepEqual(tabRows(app).slice(5, 7), WRAPPED, "w from the tree leaves it wrapped")
+    app.press("tab")
+    app.press("tab")
+    app.press("w")
+    app.press("shift+tab")
+    assert.deepEqual(tabRows(app).slice(5, 7), WRAPPED, "w on the stream leaves it wrapped")
+  })
+
+  test("leaves Left and Right to cycle the tabs from the tree, and while wrapped", async () => {
+    const { app } = await portalYaml()
+    app.press("w")
+    app.press("shift+tab")
+    app.press("right")
+    assert.equal(openTab(app), "1 Status", "Right from the tree cycles the tabs")
+    app.press("left")
+    assert.equal(openTab(app), "4 YAML")
+    app.press("tab")
+    app.press("w")
+    app.press("right")
+    assert.equal(openTab(app), "1 Status", "Right on the wrapped YAML cycles the tabs")
   })
 })
 

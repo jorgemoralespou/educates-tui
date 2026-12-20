@@ -73,7 +73,7 @@ describe("the viewer", () => {
 
   test("? opens a dialog listing every key, and Esc closes it", async () => {
     // Tall enough for every key.
-    const { app, quits } = await open([], kubeconfig(), { columns: 100, rows: 40 })
+    const { app, quits } = await open([], kubeconfig(), { columns: 100, rows: 50 })
     app.press("?")
     const keys = app.find("Keys")
     assert.ok(keys, "the dialog is open")

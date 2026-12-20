@@ -270,7 +270,7 @@ describe("the details pane", () => {
     const help = () => app.screen()[29]?.trim() ?? ""
     const keys = new Map([
       ["1", "↑↓ field"],
-      ["2", "↑↓ move · ←→ tab"],
+      ["2", "↑↓ move · w wrap"],
       ["3", "↑↓ move · ←→ tab"],
       ["4", "↑↓ scroll"],
     ])
@@ -510,13 +510,13 @@ describe("the details pane's tabs", () => {
     app.press("down")
     app.press("tab")
     const expected = [
-      ["2 Events", "↑↓ move · ←→ tab"],
+      ["2 Events", "↑↓ move · w wrap"],
       ["3 Pods", "↑↓ move · ←→ tab"],
       ["4 YAML", "↑↓ scroll"],
       ["1 Status", "↑↓ field"],
       ["4 YAML", "↑↓ scroll"],
       ["3 Pods", "↑↓ move · ←→ tab"],
-      ["2 Events", "↑↓ move · ←→ tab"],
+      ["2 Events", "↑↓ move · w wrap"],
       ["1 Status", "↑↓ field"],
     ]
     for (const [at, key] of ["right", "right", "right", "right", "left", "left", "left", "left"].entries()) {
@@ -550,7 +550,7 @@ describe("the details pane's tabs", () => {
     app.press("tab")
     assert.ok(help().startsWith("↑↓ field · home/end first/last · ←→ tab · 1-4 tab"), help())
     app.press("right")
-    assert.ok(help().startsWith("↑↓ move · ←→ tab · 1-4 tab"), help())
+    assert.ok(help().startsWith("↑↓ move · w wrap · ←→ tab · 1-4 tab"), help())
 
     app.resize(300, 50)
     app.press("?")

@@ -1,4 +1,4 @@
-import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
+import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, truncate, wrap } from "tui"
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
@@ -9,7 +9,8 @@ import { age } from "./age.ts"
 import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
-import { yamlOf, yamlOfAll, yamlRows } from "./yaml.ts"
+import { fromColumn, sidewaysStep, widest, type Wrapping } from "./wrapping.ts"
+import { yamlLines, yamlOf, yamlOfAll, yamlRows } from "./yaml.ts"
 
 /** A tab of the details pane, by name. */
 export type TabName = "status" | "events" | "pods" | "yaml"
@@ -92,6 +93,15 @@ export interface DetailsPane {
   move(to: FieldMove): boolean
   /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
   scroll(rows: number): boolean
+  /** Wraps or unwraps the open tab's long lines; false when it isn't one `w` wraps: the Events or the YAML. */
+  toggleWrap(): boolean
+  /** Whether the tab drawn last is one `w` unwrapped, which Left and Right scroll sideways. */
+  unwrapped(): boolean
+  /**
+   * Scrolls the unwrapped tab sideways, half its width to the right for 1 and to the left for -1;
+   * false when the open tab isn't unwrapped.
+   */
+  sideways(step: number): boolean
   /** The tab drawn last. */
   tab(): TabName
   /** The tabs of the node drawn last, in their order. */
@@ -283,11 +293,16 @@ function layOut(fields: readonly StatusField[], columns: number) {
 }
 
 /**
- * The details pane, its Pods tab drawn by `pods` and each of its tabs labelled with the key in
- * `keys` that opens it.
+ * The details pane, its Pods tab drawn by `pods`, each of its tabs labelled with the key in `keys`
+ * that opens it, and its YAML wrapped as `wrapping` says.
  */
-export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap<TabName, string>): DetailsPane {
-  const events = createEventsTab(store)
+export function createDetailsPane(
+  store: Store,
+  pods: PodsTab,
+  keys: ReadonlyMap<TabName, string>,
+  wrapping: Wrapping,
+): DetailsPane {
+  const events = createEventsTab(store, wrapping)
   let tab: TabName = "status"
   /** The tabs the node drawn last has, and the one it showed. */
   let tabs = tabsOf(null)
@@ -296,6 +311,10 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
   /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
   let yamlLimit = 0
+  /** While the YAML is unwrapped, its first column in view, the last it can be and its width, as drawn last. */
+  let yamlColumn = 0
+  let yamlColumnLimit = 0
+  let yamlColumns = 0
   /** Whether the pane has the focus, in the tab it drew last: its Status, Events, Pods or YAML. */
   let hasFocus = false
   /** Whether the next draw gives the focus to the tab it opens: a tab opened while the pane had it. */
@@ -391,8 +410,14 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
 
   function drawYaml(frame: Frame, area: Rect, yaml: string) {
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
-    const rows = yamlRows(yaml, area.columns - 1)
+    const columns = area.columns - 1
+    const unwrapped = !wrapping.yaml
+    // Unwrapped, a line takes one row, from the column scrolled to and cut at the edge.
+    const rows = unwrapped ? yamlLines(yaml) : yamlRows(yaml, columns)
     yamlLimit = Math.max(0, rows.length - area.rows)
+    yamlColumns = columns
+    yamlColumnLimit = unwrapped ? Math.max(0, widest(rows) - columns) : 0
+    yamlColumn = Math.min(yamlColumn, yamlColumnLimit)
     ScrollArea.Root(
       frame,
       {
@@ -410,7 +435,8 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
           const { x, y } = viewport.rect
           const first = viewport.api.offset()
           for (let at = 0; at < viewport.rect.rows && first + at < rows.length; at++) {
-            text(frame, x, y + at, rows[first + at] ?? "", undefined, viewport.rect)
+            const row = rows[first + at] ?? ""
+            text(frame, x, y + at, unwrapped ? truncate(fromColumn(row, yamlColumn), columns) : row, undefined, viewport.rect)
           }
         }),
     )
@@ -431,6 +457,7 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
       highlighted = 0
       offset = 0
       yamlOffset = 0
+      yamlColumn = 0
     }
     const strip = selected === HEALTH
     const details = strip ? null : store.details(selected)
@@ -538,6 +565,30 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
         return false
       }
       yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
+      return true
+    },
+    toggleWrap: () => {
+      if (shownTab === "events") {
+        events.toggleWrap()
+        return true
+      }
+      if (shownTab !== "yaml") {
+        return false
+      }
+      wrapping.yaml = !wrapping.yaml
+      yamlColumn = 0
+      return true
+    },
+    unwrapped: () => (shownTab === "events" && !wrapping.events) || (shownTab === "yaml" && !wrapping.yaml),
+    sideways: (step) => {
+      if (shownTab === "events" && !wrapping.events) {
+        events.sideways(step)
+        return true
+      }
+      if (shownTab !== "yaml" || wrapping.yaml) {
+        return false
+      }
+      yamlColumn = Math.max(0, Math.min(yamlColumnLimit, yamlColumn + step * sidewaysStep(yamlColumns)))
       return true
     },
     tab: () => shownTab,

@@ -341,6 +341,21 @@ describe("the context picker", () => {
     assert.equal(highlightedRow(app), "▾ Portals")
   })
 
+  test("w's choice outlasts the switch", async () => {
+    const opened = await open()
+    const { app } = opened
+    const help = () => app.screen().at(-1)?.trim() ?? ""
+    press(app, "down", "4", "tab", "w")
+    assert.match(help(), /^↑↓←→ scroll · w wrap · /, "the portal's YAML is unwrapped")
+
+    await switchToSolo(opened)
+    await flush()
+    assert.match(app.screen()[0] ?? "", /^ context solo-01\b/)
+    assert.equal(app.focused(), "details-body/viewport", "the details pane keeps the focus")
+    press(app, "shift+tab", "down", "4", "tab")
+    assert.match(help(), /^↑↓←→ scroll · w wrap · /, "solo-01's portal's YAML is unwrapped too")
+  })
+
   test("the stream's filter and follow start over too", async () => {
     const opened = await open()
     const { app } = opened

@@ -28,6 +28,7 @@ import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree } from "./portal-tree.ts"
 import { createStreamPane } from "./stream-pane.ts"
 import { drawStrip } from "./strip.ts"
+import { startWrapped } from "./wrapping.ts"
 
 export interface ViewerOptions {
   runner: ProcessRunner
@@ -64,6 +65,10 @@ const PODS = "pods"
 const YAML = "yaml"
 /** The scope of the keys that cycle the details pane's tabs: while the tree, the details pane or the strip has the focus. */
 const TABS = "tabs"
+/** The scope of the keys of the views that wrap long lines: the Events tab, the YAML tab and the stream. */
+const WRAP = "wrap"
+/** The scope of the keys that scroll an unwrapped view sideways, in the place of the tabs' keys. */
+const SIDEWAYS = "sideways"
 /** The scope of the keys that work while the stream pane has the focus. */
 const STREAM = "stream"
 /** The scope of the keys that work while the stream's filter input has the focus. */
@@ -101,6 +106,12 @@ const SCROLLS = new Map<string, number>([
 const TAB_STEPS = new Map<string, number>([
   ["previous-tab", -1],
   ["next-tab", 1],
+])
+
+/** The way Left and Right scroll an unwrapped view, by the action of the keys: left or right. */
+const SIDEWAYS_STEPS = new Map<string, number>([
+  ["scroll-left", -1],
+  ["scroll-right", 1],
 ])
 
 const keymap = createKeymap([
@@ -145,6 +156,10 @@ const keymap = createKeymap([
   // YAML don't take them.
   { keys: "left", action: "previous-tab", description: "previous tab", scope: TABS },
   { keys: "right", action: "next-tab", description: "next tab", scope: TABS },
+  { keys: "w", action: "wrap", description: "wrap or unwrap long lines", scope: WRAP },
+  // While the focused view is unwrapped, this scope takes the tabs' place: Left and Right scroll it.
+  { keys: "left", action: "scroll-left", description: "scroll an unwrapped view left", scope: SIDEWAYS },
+  { keys: "right", action: "scroll-right", description: "scroll an unwrapped view right", scope: SIDEWAYS },
   // The filter's input takes Enter, and its layer Escape: these are here for the help.
   { keys: "enter", action: "keep-filter", description: "keep filter", scope: FILTER },
   { keys: "escape", action: "clear-filter", description: "clear filter", scope: FILTER },
@@ -186,6 +201,8 @@ const HELP_LINE: readonly LineEntry[] = [
   { actions: ["previous-pod", "next-pod"], words: "move" },
   { actions: ["scroll-up", "scroll-down"], words: "scroll" },
   { actions: ["stream-up", "stream-down"], words: "scroll" },
+  { actions: ["scroll-left", "scroll-right"], words: "scroll" },
+  { actions: ["wrap"], words: "wrap" },
   { actions: ["filter-stream"], words: "filter", only: "stream" },
   { actions: ["follow"], words: "follow", only: "stream" },
   { actions: ["maximize-stream"], words: "maximize", only: "stream" },
@@ -215,14 +232,18 @@ function shortestKey(keys: readonly string[]) {
   )
 }
 
+/** Whether every key of `keys` is an arrow. */
+function arrows(keys: readonly string[]) {
+  return keys.every((key) => ARROWS.has(key))
+}
+
 /**
  * The keys of an entry's actions as one: the arrows' glyphs side by side, a run of three tab keys
  * or more as `1-4`, and the rest between slashes, as `1/4` and `home/end`.
  */
 function joinKeys(keys: readonly string[]) {
-  const glyphs = keys.map((key) => ARROWS.get(key) ?? "")
-  if (glyphs.every((glyph) => glyph !== "")) {
-    return glyphs.join("")
+  if (arrows(keys)) {
+    return keys.map((key) => ARROWS.get(key) ?? "").join("")
   }
   const run = keys.length > 2 && keys.every((key, at) => at === 0 || Number(key) === Number(keys[at - 1]) + 1)
   return run ? `${keys[0]}-${keys[keys.length - 1]}` : keys.join("/")
@@ -232,7 +253,8 @@ function joinKeys(keys: readonly string[]) {
  * The help line for the keys `active` lists, in short: the entries whose keys work, the stream's
  * only while `stream`, the stream having the focus, and the selected node's only while it hasn't.
  * An entry of several keys shows while two of them or more work, as the tab keys of a node with
- * fewer than four tabs do, and one tab has none to switch to.
+ * fewer than four tabs do, and one tab has none to switch to. Arrows next to arrows that do the
+ * same go together, as `↑↓←→ scroll`.
  */
 function helpLine(active: readonly KeyHelpEntry[], stream: boolean): KeyHelpEntry[] {
   const keys = new Map<string, string>()
@@ -242,19 +264,31 @@ function helpLine(active: readonly KeyHelpEntry[], stream: boolean): KeyHelpEntr
       keys.set(entry.action, key)
     }
   }
-  return HELP_LINE.flatMap((entry): KeyHelpEntry[] => {
+  const shown: { actions: string[]; keys: string[]; words: string }[] = []
+  for (const entry of HELP_LINE) {
     if ((entry.only === "stream" && !stream) || (entry.only === "node" && stream)) {
-      return []
+      continue
     }
     const working = entry.actions.flatMap((action) => {
       const key = keys.get(action)
       return key === undefined ? [] : [key]
     })
     if (working.length < Math.min(2, entry.actions.length)) {
-      return []
+      continue
     }
-    return [{ action: entry.actions.join(" "), keys: [joinKeys(working)], description: entry.words }]
-  })
+    const last = shown[shown.length - 1]
+    if (last && last.words === entry.words && arrows(last.keys) && arrows(working)) {
+      last.actions.push(...entry.actions)
+      last.keys.push(...working)
+    } else {
+      shown.push({ actions: [...entry.actions], keys: working, words: entry.words })
+    }
+  }
+  return shown.map((entry): KeyHelpEntry => ({
+    action: entry.actions.join(" "),
+    keys: [joinKeys(entry.keys)],
+    description: entry.words,
+  }))
 }
 
 /** The key that opens each of the details pane's tabs, which the tab row shows on the tab. */
@@ -307,14 +341,16 @@ export function createViewer(options: ViewerOptions): AppOptions {
   /** The kube context in view. */
   let context = options.context
   const platform = options.platform ?? process.platform
+  /** Which views wrap their long lines: a context switch keeps the choice. */
+  const wrapping = startWrapped()
   /** The views and the actions on the context `on`, each as it starts: a context switch makes them anew. */
   function viewsOn(on: string) {
     const pods = createPodsTab({ runner: options.runner, context: on, redraw: options.redraw })
     return {
       tree: createPortalTree(options.store),
       pods,
-      details: createDetailsPane(options.store, pods, tabKeys()),
-      stream: createStreamPane(options.store),
+      details: createDetailsPane(options.store, pods, tabKeys(), wrapping),
+      stream: createStreamPane(options.store, wrapping),
       actions: createLocalActions({ runner: options.runner, context: on, platform }),
     }
   }
@@ -473,6 +509,23 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (step) {
       return views.details.cycle(step)
     }
+    // `w` and the sideways scroll act on the stream while it has the focus, else on the details pane's open tab.
+    const onStream = focusedScope() === STREAM
+    if (action === "wrap") {
+      if (onStream) {
+        views.stream.toggleWrap()
+        return true
+      }
+      return views.details.toggleWrap()
+    }
+    const sideways = action === null ? undefined : SIDEWAYS_STEPS.get(action)
+    if (sideways) {
+      if (onStream) {
+        views.stream.sideways(sideways)
+        return true
+      }
+      return views.details.sideways(sideways)
+    }
     if (action === "open") {
       open()
     } else if (action === "copy") {
@@ -527,17 +580,30 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return streamMode !== "hidden" && views.stream.focused() ? STREAM : undefined
   }
 
-  /** The scopes of the keys that work now: the focused pane's, and the tabs' while it has them. */
+  /**
+   * The scopes of the keys that work now: the focused pane's, `w`'s while it wraps long lines,
+   * and the tabs' while it has them, but for Left and Right while it is unwrapped, which scroll it
+   * sideways.
+   */
   function activeScopes() {
     const scope = focusedScope()
     if (scope === undefined) {
       return []
     }
-    return scope === STREAM || scope === FILTER ? [scope] : [scope, TABS]
+    if (scope === FILTER) {
+      return [scope]
+    }
+    if (scope === STREAM) {
+      return views.stream.wrapped() ? [scope, WRAP] : [scope, WRAP, SIDEWAYS]
+    }
+    if (scope === EVENTS || scope === YAML) {
+      return [scope, WRAP, views.details.unwrapped() ? SIDEWAYS : TABS]
+    }
+    return [scope, TABS]
   }
 
   function drawFullHelp(frame: Frame) {
-    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, STREAM, FILTER]))
+    const rows = helpRows(keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, WRAP, SIDEWAYS, STREAM, FILTER]))
     // The border, the dialog's padding and the list's marker take eight columns around a row.
     const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
     Dialog.Root(

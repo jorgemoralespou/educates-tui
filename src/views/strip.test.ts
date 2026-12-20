@@ -583,6 +583,20 @@ describe("the strip's keys", () => {
     assert.equal(detailsTitle(app), "Details", "the tree's selection, the Portals root, is shown")
   })
 
+  test("unwrap the Health's YAML with w, which Right and Left then scroll sideways", async () => {
+    const { app } = await focused("healthy-install")
+    // The pane is 67 columns inside, and the widest line, a condition's message, 92.
+    app.resize(120, 40)
+    app.press("4")
+    assert.equal(tabRows(app)[0], "apiVersion: config.educates.dev/v1alpha1")
+    app.press("w")
+    app.press("right")
+    assert.equal(tabRows(app)[0], "es.dev/v1alpha1", "Right scrolls to the widest line's end")
+    app.press("left")
+    assert.equal(tabRows(app)[0], "apiVersion: config.educates.dev/v1alpha1")
+    assert.equal(app.focused(), "strip/content", "the strip keeps the focus")
+  })
+
   test("are named in the help line: the Status's, then the YAML's", async () => {
     const { app } = await focused("healthy-install")
     assert.ok(
@@ -590,6 +604,6 @@ describe("the strip's keys", () => {
       helpLine(app),
     )
     app.press("right")
-    assert.ok(helpLine(app).startsWith("↑↓ scroll · ←→ tab · 1/4 tab · y copy"), helpLine(app))
+    assert.ok(helpLine(app).startsWith("↑↓ scroll · w wrap · ←→ tab · 1/4 tab · y copy"), helpLine(app))
   })
 })

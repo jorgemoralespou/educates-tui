@@ -37,13 +37,17 @@ function fieldsBut(object: object, left: string) {
   return kept
 }
 
+/** The lines of YAML, without the empty one after its last line break. */
+export function yamlLines(yaml: string): string[] {
+  return (yaml.endsWith("\n") ? yaml.slice(0, -1) : yaml).split("\n")
+}
+
 /**
  * The rows YAML takes at `columns` wide. A line wider than that wraps at its spaces, or at the
  * edge where it has none, and its rest goes two columns in from its own indentation.
  */
 export function yamlRows(yaml: string, columns: number): string[] {
-  const lines = (yaml.endsWith("\n") ? yaml.slice(0, -1) : yaml).split("\n")
-  return lines.flatMap((line) => {
+  return yamlLines(yaml).flatMap((line) => {
     if (widthOf(line) <= columns) {
       return [line]
     }
