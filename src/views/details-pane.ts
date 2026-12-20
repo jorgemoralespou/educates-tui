@@ -1,4 +1,4 @@
-import { drawBox, type Frame, type Key, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
+import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text, type Theme, wrap } from "tui"
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
@@ -6,7 +6,6 @@ import type { Health, InstallerCondition, InstallerStatus } from "../store/insta
 import { HEALTH, type NodeDetails, type SessionCount, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
-import type { VerticalArrow } from "./arrows.ts"
 import { createEventsTab } from "./events-tab.ts"
 import { phaseStyle } from "./phase-style.ts"
 import type { PodsTab } from "./pods-tab.ts"
@@ -82,13 +81,6 @@ export interface DetailsPane {
   open(tab: TabName): boolean
   /** Moves the highlighted field; false when it can't move that way. */
   move(to: FieldMove): boolean
-  /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
-  scroll(rows: number): boolean
-  /**
-   * Moves the Events tab's highlighted Event as the arrow key `direction` does, for a key that
-   * stands for it; false when the Events tab isn't open.
-   */
-  moveEvent(key: Key, direction: VerticalArrow): boolean
   /** The tab drawn last. */
   tab(): TabName
   /** The tabs of the node drawn last, in their order. */
@@ -286,9 +278,8 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   let tabs = tabsOf(null)
   let shownTab: TabName = "status"
   let offset = 0
-  /** The first row of the YAML in view, and the last it can be, as drawn last. */
+  /** The first row of the YAML in view. */
   let yamlOffset = 0
-  let yamlLimit = 0
   /** Whether the pane has the focus, in the tab it drew last: its Status, Events, Pods or YAML. */
   let hasFocus = false
   /** Whether the next draw gives the focus to the tab it opens: a tab opened while the pane had it. */
@@ -385,7 +376,6 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
   function drawYaml(frame: Frame, area: Rect, yaml: string) {
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
     const rows = yamlRows(yaml, area.columns - 1)
-    yamlLimit = Math.max(0, rows.length - area.rows)
     ScrollArea.Root(
       frame,
       {
@@ -506,14 +496,6 @@ export function createDetailsPane(store: Store, pods: PodsTab): DetailsPane {
       reveal = true
       return true
     },
-    scroll: (rows) => {
-      if (shownTab !== "yaml") {
-        return false
-      }
-      yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
-      return true
-    },
-    moveEvent: (key, direction) => shownTab === "events" && events.move(key, direction),
     tab: () => shownTab,
     tabs: () => tabs.map((candidate) => candidate.value),
     showsAge: () => agesShown,

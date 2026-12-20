@@ -26,8 +26,6 @@ export interface StreamPane {
    * on. A `maximized` pane takes the focus when the part that had it isn't drawn.
    */
   draw(frame: Frame, rect: Rect, maximized: boolean, selected: string): void
-  /** Scrolls the stream by `rows`, up when negative. */
-  scroll(rows: number): boolean
   /** Whether the stream has the focus, as it was drawn last. */
   focused(): boolean
   /** Opens the filter's input with the focus, or gives the focus back to it. */
@@ -264,10 +262,6 @@ export function createStreamPane(store: Store): StreamPane {
 
   return {
     draw,
-    scroll: (rows) => {
-      place(offset + rows)
-      return true
-    },
     focused: () => hasFocus,
     typing: () => inputFocus,
     toggleFollow: () => {

@@ -291,7 +291,7 @@ describe("the stream's filter", () => {
     app.press("/")
     assert.equal(helpLine(app), "enter keep filter · escape clear filter")
     app.press("enter")
-    assert.match(helpLine(app), /^k move up · /)
+    assert.match(helpLine(app), /^up move up · /)
   })
 })
 
@@ -333,26 +333,28 @@ describe("the stream's follow", () => {
     changePhase(scenario, "watch.workshopenvironments", "solo-io-w01", "Failed")
     changePhase(scenario, "watch.workshopenvironments", "solo-io-w05", "Failed")
     // The portal, then its first environment.
-    app.press("j")
-    app.press("j")
+    app.press("down")
+    app.press("down")
     app.press("f")
     assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w01")
     assert.deepEqual(stream(app), [W01])
 
     for (const _ of ["w02", "w03", "w04"]) {
-      app.press("j")
+      app.press("down")
     }
     assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w04")
     assert.deepEqual(stream(app), ["No entries match."])
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "Activity · following WorkshopEnvironment solo-io-w05")
     assert.deepEqual(stream(app), [...SESSION, W05])
 
     // Up to the portal, then the Portals root: each keeps what is below it.
-    app.press("h")
+    for (const _ of ["w04", "w03", "w02", "w01", "solo-io"]) {
+      app.press("up")
+    }
     assert.equal(title(app), "Activity · following TrainingPortal solo-io")
     assert.deepEqual(stream(app), [...SESSION, W01, W05])
-    app.press("k")
+    app.press("up")
     assert.equal(title(app), "Activity · following Portals")
     assert.deepEqual(stream(app), [...SESSION, W01, W05])
 
@@ -392,7 +394,7 @@ describe("the stream's follow", () => {
   test("combines with the filter, and the title names both", async () => {
     const { app, scenario } = await open()
     changePhase(scenario, "watch.workshopenvironments", "solo-io-w05", "Failed")
-    for (const key of ["j", "j", "j", "j", "j", "j", "f", "/"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "f", "/"]) {
       app.press(key)
     }
     app.type("allocat")
@@ -403,7 +405,7 @@ describe("the stream's follow", () => {
       SESSION.filter((line) => line.includes("Allocat")),
     )
     // Following another node keeps the filter.
-    app.press("k")
+    app.press("up")
     assert.equal(title(app), 'Activity · filter "allocat" · following WorkshopEnvironment solo-io-w04')
     assert.deepEqual(stream(app), ["No entries match."])
   })
@@ -412,7 +414,7 @@ describe("the stream's follow", () => {
     const { app, scenario } = await open(undefined, false)
     scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
     // The session, under its environment, which opens with l.
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "j", "f"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down", "f"]) {
       app.press(key)
     }
     assert.equal(title(app), "Activity · following WorkshopSession solo-io-w05-7ctf")

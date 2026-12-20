@@ -182,7 +182,7 @@ describe("the strip", () => {
     app.press("tab")
     assert.equal(stripHighlighted(app), false)
     assert.equal(detailsTitle(app), "Details", "the tree takes the selection back with the focus")
-    app.press("j")
+    app.press("down")
     assert.equal(detailsTitle(app), "TrainingPortal solo-io")
 
     app.press("tab")
@@ -212,7 +212,7 @@ describe("the strip", () => {
     // The portal and an environment, both ready: drawn alike unless one of them is marked.
     const portal = () => rowStyle("solo-io")
     const environment = () => rowStyle("solo-io-w01")
-    app.press("j")
+    app.press("down")
     assert.equal(portal()[0]?.inverse, true, "the tree has the focus on the portal")
     app.press("tab")
     assert.notDeepEqual(portal(), environment(), "the details pane shows the portal, which the tree marks")

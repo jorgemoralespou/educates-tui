@@ -1,6 +1,5 @@
-import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, widthOf } from "tui"
+import { type Frame, type Rect, Table, type TableColumn, type TableRow, text, widthOf } from "tui"
 import type { Store, WarningEvent } from "../store/store.ts"
-import { asArrow, type VerticalArrow } from "./arrows.ts"
 import { clock } from "./clock.ts"
 import { drawRetryError, GAP, widestCell } from "./table-tabs.ts"
 
@@ -10,8 +9,6 @@ export interface EventsTab {
   draw(frame: Frame, rect: Rect, id: string): void
   /** Whether the table of Events has the focus, as it was drawn last. */
   focused(): boolean
-  /** Moves the highlighted Event as the arrow key `direction` does, for a key that stands for it. */
-  move(key: Key, direction: VerticalArrow): boolean
 }
 
 /** An Event's cells, in the columns' order: what it is about as kubectl names it, as `pod/<name>`. */
@@ -40,7 +37,6 @@ function columnsFor(rows: readonly TableRow[], room: number): TableColumn[] {
 
 export function createEventsTab(store: Store): EventsTab {
   let hasFocus = false
-  let navigate: (key: Key) => boolean = () => false
 
   function draw(frame: Frame, rect: Rect, id: string) {
     const watch = store.watches().find((candidate) => candidate.kind === "Event")?.state
@@ -61,7 +57,6 @@ export function createEventsTab(store: Store): EventsTab {
       (root) => {
         // Read while drawing, so the help line drawn after the pane shows this frame's focus.
         hasFocus = root.focusWithin
-        navigate = (key) => root.api.navigate(key)
         Table.Content(root, table)
       },
     )
@@ -73,6 +68,5 @@ export function createEventsTab(store: Store): EventsTab {
   return {
     draw,
     focused: () => hasFocus,
-    move: (key, direction) => navigate(asArrow(key, direction)),
   }
 }

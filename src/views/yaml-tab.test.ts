@@ -78,7 +78,7 @@ const WHOLE = { columns: 2400, rows: 200 }
 describe("the YAML tab", () => {
   test("4 opens it, showing the selected portal as kubectl prints it", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 240 })
-    app.press("j")
+    app.press("down")
     app.press("4")
     const tab = app.find("YAML")
     assert.ok(tab)
@@ -139,7 +139,7 @@ describe("the YAML tab", () => {
 
   test("shows a portal whole, the fields its type doesn't declare included", async () => {
     const { app } = await open("healthy-install", WHOLE)
-    app.press("j")
+    app.press("down")
     app.press("4")
     const expected = listed("healthy-install", "trainingportals", "solo-io")
     assert.deepEqual(load(tabRows(app).join("\n")), expected)
@@ -147,8 +147,8 @@ describe("the YAML tab", () => {
 
   test("shows an environment whole", async () => {
     const { app } = await open("healthy-install", WHOLE)
-    app.press("j")
-    app.press("j")
+    app.press("down")
+    app.press("down")
     app.press("4")
     const expected = listed("healthy-install", "workshopenvironments", "solo-io-w01")
     assert.deepEqual(load(tabRows(app).join("\n")), expected)
@@ -161,7 +161,7 @@ describe("the YAML tab", () => {
     const recorded = added.value.object
     assert.ok(Array.isArray(recorded.metadata.managedFields), "the recorded session carries its managed fields")
     scenario.releaseThrough((document) => document === added)
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l", "4"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down", "4"]) {
       app.press(key)
     }
     const rows = tabRows(app)
@@ -172,7 +172,7 @@ describe("the YAML tab", () => {
   test("shows a workshop whole", async () => {
     // Its last-applied annotation is about 2,500 columns on one line.
     const { app } = await open("healthy-install", { columns: 4400, rows: 200 })
-    for (const key of ["end", "l", "j", "4"]) {
+    for (const key of ["end", "enter", "down", "4"]) {
       app.press(key)
     }
     const expected = listed("healthy-install", "workshops", "lab-a01-kagent-getting-started")
@@ -181,7 +181,7 @@ describe("the YAML tab", () => {
 
   test("a click opens it, and 1 goes back to the Status", async () => {
     const { app } = await open("healthy-install")
-    app.press("j")
+    app.press("down")
     const tab = app.find("YAML")
     assert.ok(tab)
     app.click(tab.x + 1, tab.y)
@@ -196,7 +196,7 @@ describe("the YAML tab", () => {
     const tabRow = (app.screen()[2] ?? "").slice(detailsColumn(app))
     assert.match(tabRow, /^│\s+Status\s+│$/, "the root's only tab is the Status")
     assert.equal(tabRows(app)[0], "Select a portal, an environment, a session or a workshop to see its")
-    app.press("j")
+    app.press("down")
     assert.match(tabRows(app)[0] ?? "", /^Phase\s+Running$/)
   })
 
@@ -212,7 +212,7 @@ describe("the YAML tab", () => {
         status: { educates: { ...recorded.status?.educates, message } },
       },
     })
-    app.press("j")
+    app.press("down")
     app.press("4")
     const rows = tabRows(app)
     // The pane is 72 columns: 67 inside its border, its padding and the scroll bar's column.
@@ -230,21 +230,27 @@ describe("the YAML tab", () => {
 })
 
 describe("the YAML tab's scrolling", () => {
-  test("scrolls with the arrows, j and k, and the wheel", async () => {
+  test("scrolls with the arrows and the wheel, and j and k do nothing", async () => {
     const { app } = await open("healthy-install")
-    app.press("j")
+    app.press("down")
     app.press("4")
     app.press("tab")
     const first = () => tabRows(app)[0]
     assert.equal(first(), "apiVersion: training.educates.dev/v1beta1")
-    app.press("j")
+    app.press("down")
     assert.equal(first(), "kind: TrainingPortal")
     app.press("down")
     assert.equal(first(), "metadata:")
-    app.press("k")
+    app.press("up")
     assert.equal(first(), "kind: TrainingPortal")
     app.press("up")
     assert.equal(first(), "apiVersion: training.educates.dev/v1beta1")
+    app.press("j")
+    assert.equal(first(), "apiVersion: training.educates.dev/v1beta1", "j doesn't scroll")
+    app.press("down")
+    app.press("k")
+    assert.equal(first(), "kind: TrainingPortal", "k doesn't scroll")
+    app.press("up")
     const at = app.find("apiVersion:")
     assert.ok(at)
     app.wheel(at.x, at.y, "down")
@@ -254,18 +260,20 @@ describe("the YAML tab's scrolling", () => {
   test("names its keys in the help line while it has the focus, and in the full help", async () => {
     const { app } = await open("healthy-install", { columns: 260, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
-    app.press("j")
+    app.press("down")
     app.press("4")
     app.press("tab")
     assert.equal(
       help(),
-      "k scroll up · j scroll down · ? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
+      "up scroll up · down scroll down · ? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
     )
     app.press("1")
-    assert.ok(help().startsWith("k previous field · j next field"), help())
+    assert.ok(help().startsWith("up previous field · down next field"), help())
+    // Tall enough for every key.
+    app.resize(260, 50)
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["up, k scroll up", "down, j scroll down", "4 YAML tab"]) {
+    for (const row of ["up scroll up", "down scroll down", "4 YAML tab"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the full help lists "${row}"`,
@@ -275,28 +283,28 @@ describe("the YAML tab's scrolling", () => {
 
   test("keeps the focus in the details pane when 4 opens it from the Status", async () => {
     const { app } = await open("healthy-install", { columns: 160, rows: 30 })
-    app.press("j")
+    app.press("down")
     app.press("tab")
     app.press("4")
-    assert.ok(app.screen()[29]?.trim().startsWith("k scroll up"), "the help line names the YAML's keys")
-    app.press("j")
+    assert.ok(app.screen()[29]?.trim().startsWith("up scroll up"), "the help line names the YAML's keys")
+    app.press("down")
     assert.equal(tabRows(app)[0], "kind: TrainingPortal")
     assert.equal(app.find("Explorer")?.y, 1)
   })
 
   test("starts at the top for each node, and keeps its place while the node is shown", async () => {
     const { app } = await open("healthy-install")
-    app.press("j")
+    app.press("down")
     app.press("4")
     app.press("tab")
-    app.press("j")
-    app.press("j")
+    app.press("down")
+    app.press("down")
     assert.equal(tabRows(app)[0], "metadata:")
     app.press("1")
     app.press("4")
     assert.equal(tabRows(app)[0], "metadata:", "the YAML keeps its place across the tabs")
     app.press("shift+tab")
-    app.press("j")
+    app.press("down")
     assert.equal(tabRows(app)[0], "apiVersion: training.educates.dev/v1beta1")
     assert.equal(tabRows(app)[1], "kind: WorkshopEnvironment")
   })
@@ -308,7 +316,7 @@ describe("the YAML tab, as the object changes", () => {
     const opened = await open("session-lifecycle", size)
     const sessions = opened.scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     opened.scenario.releaseThrough((document) => document === sessions[0])
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l", "4"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down", "4"]) {
       opened.app.press(key)
     }
     return { ...opened, sessions }
@@ -337,8 +345,8 @@ describe("the YAML tab, as the object changes", () => {
   test("keeps its place when the object changes", async () => {
     const { app, scenario, sessions } = await showSession({ columns: 120, rows: 30 })
     app.press("tab")
-    app.press("j")
-    app.press("j")
+    app.press("down")
+    app.press("down")
     assert.equal(tabRows(app)[0], "metadata:")
     scenario.releaseThrough((document) => document === sessions[1])
     assert.equal(tabRows(app)[0], "metadata:")
@@ -386,7 +394,7 @@ describe("a portal's inline credentials", () => {
     // Its annotations repeat its spec on one line of about 2,500 columns.
     const { app, scenario } = await open("healthy-install", { columns: 4400, rows: 200 })
     scenario.print("watch.trainingportals", { type: "MODIFIED", object: withInline(ADMIN, ROBOT, CLIENT) })
-    app.press("j")
+    app.press("down")
     app.press("4")
     const screen = app.screen().join("\n")
     for (const secret of [ADMIN, ROBOT, CLIENT]) {

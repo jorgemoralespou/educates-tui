@@ -1,9 +1,8 @@
-import { type Frame, type Key, type Rect, Table, type TableColumn, type TableRow, text, widthOf } from "tui"
+import { type Frame, type Rect, Table, type TableColumn, type TableRow, text, widthOf } from "tui"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import { type PodScope, type PodSummary, type PodWatch, watchPods } from "../sources/pods.ts"
 import { NONE } from "../words.ts"
 import { age } from "./age.ts"
-import { asArrow, type VerticalArrow } from "./arrows.ts"
 import { drawRetryError, GAP, widestCell } from "./table-tabs.ts"
 
 export interface PodsTabOptions {
@@ -24,8 +23,6 @@ export interface PodsTab {
   end(): void
   /** Whether the table of pods has the focus. */
   focused(): boolean
-  /** Moves the highlighted pod as the arrow key `direction` does, for a key that stands for it. */
-  move(key: Key, direction: VerticalArrow): boolean
 }
 
 /** What tells one set of scopes from another. */
@@ -71,7 +68,6 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
   let watching: { key: string; watch: PodWatch } | null = null
   let ended = false
   let hasFocus = false
-  let navigate: (key: Key) => boolean = () => false
 
   function stop() {
     watching?.watch.stop()
@@ -114,7 +110,6 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
       (root) => {
         // Read while drawing, so the help line drawn after the pane shows this frame's focus.
         hasFocus = root.focusWithin
-        navigate = (key) => root.api.navigate(key)
         Table.Content(root, table)
       },
     )
@@ -131,6 +126,5 @@ export function createPodsTab(options: PodsTabOptions): PodsTab {
       stop()
     },
     focused: () => hasFocus,
-    move: (key, direction) => navigate(asArrow(key, direction)),
   }
 }

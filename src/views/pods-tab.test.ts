@@ -93,22 +93,22 @@ describe("the Pods tab", () => {
     assert.equal(title(app), "Details")
     assert.equal(pane(app)[0], "Status", "the Portals root has no Pods tab")
 
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.equal(pane(app)[0], "Status Events Pods YAML")
 
-    press(app, "j", "j", "j", "j", "j")
+    press(app, "down", "down", "down", "down", "down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
     assert.equal(pane(app)[0], "Status Events Pods YAML")
 
-    press(app, "l", "l")
+    press(app, "enter", "down")
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
     assert.equal(pane(app)[0], "Status Events Pods YAML")
   })
 
   test("is not there on a workshop, which has Status and YAML tabs only, and 3 opens nothing", async () => {
     const { app, runner } = await open("healthy-install")
-    press(app, "end", "l", "j")
+    press(app, "end", "enter", "down")
     assert.equal(title(app), "Workshop lab-a01-kagent-getting-started")
     assert.equal(pane(app)[0], "Status YAML")
 
@@ -121,7 +121,7 @@ describe("the Pods tab", () => {
   test("opens with 3 and watches a portal's namespace while it is open", async () => {
     const { app, runner, scenario } = await open("healthy-install")
     const [list, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.ok(!runner.started.includes(list ?? ""), "no pod is listed before the tab opens")
 
@@ -140,7 +140,7 @@ describe("the Pods tab", () => {
     assert.equal(pane(app)[0], "Status")
     assert.ok(!runner.started.some((line) => line.includes(" get pods ")), "no pod is listed")
 
-    press(app, "j", "j")
+    press(app, "down", "down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
     const pods = app.find("Pods")
     assert.ok(pods)
@@ -156,7 +156,7 @@ describe("the Pods tab", () => {
     const { app, runner, scenario } = await open("session-lifecycle")
     const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     scenario.releaseThrough((document) => document === sessions[0])
-    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "3")
+    press(app, "down", "down", "down", "down", "down", "down", "enter", "down", "3")
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
     await flush()
     const workshop = listAndWatch(
@@ -177,7 +177,7 @@ describe("the Pods tab", () => {
     const { app, scenario } = await open("session-lifecycle", { columns: 160, rows: 30 })
     const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     scenario.releaseThrough((document) => document === sessions[0])
-    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "3")
+    press(app, "down", "down", "down", "down", "down", "down", "enter", "down", "3")
     await flush()
     assert.deepEqual(pane(app).slice(2, 4), ["Name Phase Ready Restarts Age Waiting", "No pods."])
 
@@ -197,7 +197,7 @@ describe("the Pods tab", () => {
   test("shows a listed pod's restarts and waiting reason, and drops a deleted pod", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T17:00:00Z") })
     const { app, scenario } = await open("healthy-install")
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     assert.equal(pane(app)[3], "training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d")
 
@@ -220,7 +220,7 @@ describe("the Pods tab", () => {
 
   test("stops its watches when the tab closes", async () => {
     const { app, runner, scenario } = await open("healthy-install")
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     const [, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
     assert.ok(running(runner).includes(watch ?? ""), "the portal's pods are watched")
@@ -234,7 +234,7 @@ describe("the Pods tab", () => {
     // The sources look for an install again in 30 seconds, which the test doesn't wait for.
     t.mock.timers.enable({ apis: ["setTimeout"] })
     const { app, runner, scenario } = await open("healthy-install")
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     assert.equal(running(runner).length, 1)
 
@@ -247,18 +247,18 @@ describe("the Pods tab", () => {
 
   test("stops its watches when the selection moves, and watches the new node's", async () => {
     const { app, runner, scenario } = await open("healthy-install")
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     const [, portal] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
     const [, environment] = listAndWatch(scenario, "pods", "-n", "solo-io-w01")
 
-    app.press("j")
+    app.press("down")
     await flush()
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
     assert.ok(runner.stopped.includes(portal ?? ""), "the portal's watch is stopped")
     assert.deepEqual(running(runner), [environment])
 
-    press(app, "k", "k")
+    press(app, "up", "up")
     assert.equal(title(app), "Details")
     assert.ok(runner.stopped.includes(environment ?? ""), "the Portals root has no pods to watch")
     assert.deepEqual(running(runner), [])
@@ -268,7 +268,7 @@ describe("the Pods tab", () => {
     const { app, runner, scenario } = await open("session-lifecycle")
     const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     scenario.releaseThrough((document) => document === sessions[0])
-    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "3")
+    press(app, "down", "down", "down", "down", "down", "down", "enter", "down", "3")
     await flush()
     assert.equal(running(runner).length, 2, "the session's two scopes are watched")
 
@@ -290,7 +290,7 @@ describe("the Pods tab", () => {
 
   test("stops its watches when the app quits", async () => {
     const { app, runner, scenario, quits } = await open("healthy-install")
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     app.press("q")
     assert.equal(quits(), 1)
@@ -304,7 +304,7 @@ describe("the Pods tab", () => {
     const [list, watch] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
     const lost = recordedFailure("failing-watch", "list-before.trainingportals")
     runner.on(list ?? "").fails(lost.stderr, lost.code)
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     const refused = "The connection to the server 127.0.0.1:1 was refused"
     assert.ok(
@@ -331,7 +331,7 @@ describe("the Pods tab", () => {
     const [list] = listAndWatch(scenario, "pods", "-n", "solo-io-ui")
     const lost = recordedFailure("failing-watch", "list-before.trainingportals")
     runner.on(list ?? "").fails(lost.stderr, lost.code)
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     app.press("q")
     t.mock.timers.tick(30_000)
@@ -339,10 +339,10 @@ describe("the Pods tab", () => {
     assert.equal(runner.started.filter((line) => line === list).length, 1)
   })
 
-  test("takes the focus with Tab, moves its highlight with j and k, and names its keys", async (t) => {
+  test("takes the focus with Tab, moves its highlight with the arrows, j and k doing nothing, and names its keys", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T17:00:00Z") })
     const { app, scenario } = await open("healthy-install", { columns: 250, rows: 30 })
-    press(app, "j", "3")
+    press(app, "down", "3")
     await flush()
     const recorded = scenario.documents.find((document) => document.watch === "watch.pods.solo-io-ui")?.value
     assert.ok(recorded)
@@ -356,29 +356,34 @@ describe("the Pods tab", () => {
       const x = detailsColumn(app) + 2
       return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
     }
-    assert.ok(help().startsWith("k move up"), help())
+    assert.ok(help().startsWith("up move up"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("k previous pod · j next pod · ? help"), help())
+    assert.ok(help().startsWith("up previous pod · down next pod · ? help"), help())
     assert.ok(help().endsWith("1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
     assert.deepEqual(highlighted(), ["training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d"])
-    app.press("j")
+    app.press("down")
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
-    app.press("k")
+    app.press("up")
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-cwnl7 /)
     app.press("down")
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
-    assert.equal(title(app), "TrainingPortal solo-io", "j and k leave the tree where it is")
+    app.press("k")
+    assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /, "k doesn't move it")
+    app.press("up")
+    app.press("j")
+    assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-cwnl7 /, "j doesn't move it")
+    assert.equal(title(app), "TrainingPortal solo-io", "the keys leave the tree where it is")
 
     app.press("shift+tab")
-    assert.ok(help().startsWith("k move up"), help())
+    assert.ok(help().startsWith("up move up"), help())
   })
 
   test("lists 3 and its keys in the full help", async () => {
     const { app } = await open("healthy-install")
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["3 Pods tab", "up, k previous pod", "down, j next pod"]) {
+    for (const row of ["3 Pods tab", "up previous pod", "down next pod"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the full help lists "${row}"`,

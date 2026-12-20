@@ -183,7 +183,7 @@ function stream(app: TestApp) {
 const WIDE = { columns: 300, rows: 30 }
 
 /** Selects the environment `solo-io-w05` in the tree, from the Portals root. */
-const ENVIRONMENT = ["j", "j", "j", "j", "j", "j"]
+const ENVIRONMENT = ["down", "down", "down", "down", "down", "down"]
 
 describe("Warning Events in the stream", () => {
   afterEach(() => mock.timers.reset())
@@ -222,17 +222,17 @@ describe("the Events tab", () => {
   test("is there on portals, environments and sessions only", async () => {
     const { app } = await open(registryEvents)
     assert.equal(pane(app)[0], "Status", "the Portals root has only Status")
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.equal(pane(app)[0], "Status Events Pods YAML")
-    press(app, "j", "j", "j", "j", "j")
+    press(app, "down", "down", "down", "down", "down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
     assert.equal(pane(app)[0], "Status Events Pods YAML")
-    press(app, "l", "l")
+    press(app, "enter", "down")
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
     assert.equal(pane(app)[0], "Status Events Pods YAML")
 
-    press(app, "end", "l", "j")
+    press(app, "end", "enter", "down")
     assert.match(title(app), /^Workshop /)
     assert.equal(pane(app)[0], "Status YAML")
     app.press("2")
@@ -281,7 +281,7 @@ describe("the Events tab", () => {
 
   test("lists a session's own Events, and says when a node has none", async () => {
     const { app, scenario, base } = await open(registryEvents, WIDE)
-    press(app, ...ENVIRONMENT, "l", "l", "2")
+    press(app, ...ENVIRONMENT, "enter", "down", "2")
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
     assert.deepEqual(pane(app).slice(2, 4), ["Time Reason Object Message Count", "No Warning Events."])
 
@@ -309,7 +309,7 @@ describe("the Events tab", () => {
     assert.match(pane(app)[3] ?? "", /^16:50:12 BackOff /)
   })
 
-  test("takes the focus with Tab, moves its highlight with j and k, and names its keys", async () => {
+  test("takes the focus with Tab, moves its highlight with the arrows, j and k doing nothing, and names its keys", async () => {
     const { app } = await open(registryEvents, { columns: 260, rows: 30 })
     press(app, ...ENVIRONMENT, "2")
     const help = () => app.screen()[29]?.trim() ?? ""
@@ -317,27 +317,32 @@ describe("the Events tab", () => {
       const x = detailsColumn(app) + 2
       return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
     }
-    assert.ok(help().startsWith("k move up"), help())
+    assert.ok(help().startsWith("up move up"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("k previous event · j next event · ? help"), help())
+    assert.ok(help().startsWith("up previous event · down next event · ? help"), help())
     assert.ok(help().includes("1-4 tabs"), help())
     assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /)
-    app.press("j")
+    app.press("down")
     assert.match(highlighted()[0] ?? "", /^16:40:00 Unhealthy /)
-    app.press("k")
+    app.press("up")
     assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /)
-    assert.equal(title(app), "WorkshopEnvironment solo-io-w05", "j and k leave the tree where it is")
+    app.press("j")
+    assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /, "j doesn't move it")
+    app.press("down")
+    app.press("k")
+    assert.match(highlighted()[0] ?? "", /^16:40:00 Unhealthy /, "k doesn't move it")
+    assert.equal(title(app), "WorkshopEnvironment solo-io-w05", "the keys leave the tree where it is")
 
     app.press("shift+tab")
-    assert.ok(help().startsWith("k move up"), help())
+    assert.ok(help().startsWith("up move up"), help())
   })
 
   test("lists 2 and its keys in the full help", async () => {
     const { app } = await open(registryEvents)
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["2 Events tab", "up, k previous event", "down, j next event"]) {
+    for (const row of ["2 Events tab", "up previous event", "down next event"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the full help lists "${row}"`,

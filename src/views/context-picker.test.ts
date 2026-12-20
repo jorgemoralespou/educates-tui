@@ -122,7 +122,7 @@ function running(runner: FakeRunner) {
 async function switchToSolo({ app, pressQuietly }: { app: TestApp; pressQuietly: (key: string) => void }) {
   app.press("c")
   await flush()
-  app.press("j")
+  app.press("down")
   pressQuietly("enter")
   await flush()
 }
@@ -166,7 +166,7 @@ function recordedList(resource: string) {
 }
 
 describe("the context picker", () => {
-  test("c lists the kubeconfig's contexts in a dialog, marking the one in view", async () => {
+  test("c lists the kubeconfig's contexts in a dialog, marking the one in view, its highlight moving with the arrows only", async () => {
     const { app, runner } = await open()
     assert.equal(picker(app), null)
 
@@ -178,10 +178,15 @@ describe("the context picker", () => {
     )
     assert.deepEqual(picker(app), ["kind-educates ✓", "solo-01"])
     assert.equal(highlightedContext(app), "kind-educates ✓")
-    app.press("j")
+    app.press("down")
     assert.equal(highlightedContext(app), "solo-01")
-    app.press("k")
+    app.press("up")
     assert.equal(highlightedContext(app), "kind-educates ✓")
+    app.press("j")
+    assert.equal(highlightedContext(app), "kind-educates ✓", "j doesn't move the highlight")
+    app.press("down")
+    app.press("k")
+    assert.equal(highlightedContext(app), "solo-01", "k doesn't move it")
   })
 
   test("says it is reading the contexts until kubectl lists them, and why when it can't", async () => {
@@ -212,7 +217,7 @@ describe("the context picker", () => {
     const opened = await open()
     const { app, runner } = opened
     // The Pods tab of solo-io-w01, the first environment, watches its pods.
-    press(app, "j", "j", "3")
+    press(app, "down", "down", "3")
     await flush()
     const before = running(runner)
     assert.ok(
@@ -251,7 +256,7 @@ describe("the context picker", () => {
     // The Pods tab of solo-io-w01, the first environment, whose pods solo-01's recording doesn't hold.
     runner.on(next.line(["get", "pods", "-n", "solo-io-w01", "-o", "json"])).returns('{"kind": "List", "items": []}')
     runner.on(next.line(["get", "pods", "-n", "solo-io-w01", "--watch", "--output-watch-events", "-o", "json"])).hangs()
-    press(app, "j", "j", "3")
+    press(app, "down", "down", "3")
     await flush()
     const pods = "kubectl --context solo-01 get pods -n solo-io-w01 --watch --output-watch-events -o json"
     assert.ok(running(runner).includes(pods), "the Pods tab watches on solo-01")
@@ -273,7 +278,7 @@ describe("the context picker", () => {
     runner.on(secret).returns(readFileSync(fixture, "utf8"))
     runner.on("pbcopy").returns("")
     // The admin password, the last field of the solo-io portal's Status.
-    press(app, "j", "tab", "end", "y")
+    press(app, "down", "tab", "end", "y")
     await flush()
     assert.deepEqual(
       runner.started.filter((line) => line.includes(" get secret ")),
@@ -288,7 +293,7 @@ describe("the context picker", () => {
     const secret = runner.on(read).cue()
     runner.on("pbcopy").returns("")
     // The admin password, the last field of the solo-io portal's Status, read while the switch comes.
-    press(app, "j", "tab", "end", "y")
+    press(app, "down", "tab", "end", "y")
     await flush()
     assert.ok(running(runner).includes(read), "the Secret read is in flight")
 
@@ -309,7 +314,7 @@ describe("the context picker", () => {
     const opened = await open()
     const { app, runner, next } = opened
     // Collapse solo-io, then expand the Workshops root and leave the selection on it.
-    press(app, "j", "h", "j", "l")
+    press(app, "down", "enter", "down", "enter")
     assert.equal(highlightedRow(app), "▾ Workshops")
     assert.deepEqual(stream(app), ["Context kind-educates  1 portal · 11 environments · 0 sessions · 11 workshops"])
     const workshops = runner.on(next.line(["get", "workshops.training.educates.dev", "-o", "json"])).cue()
@@ -369,12 +374,12 @@ describe("the context picker", () => {
     const { app } = opened
     // The tab's rows, which name the pod as kubectl does; the stream names it "Pod registry-5c8d".
     const reasons = () => app.screen().filter((line) => line.includes("pod/registry-5c8d"))
-    press(app, "j", "j", "2")
+    press(app, "down", "down", "2")
     assert.equal(reasons().length, 1)
     assert.match(reasons()[0] ?? "", /BackOff on kind-educates\.1/)
 
     await switchToSolo(opened)
-    press(app, "j", "j", "2")
+    press(app, "down", "down", "2")
     assert.equal(reasons().length, 1)
     assert.match(reasons()[0] ?? "", /FailedMount on solo-01\.1/)
   })

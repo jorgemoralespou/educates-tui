@@ -23,7 +23,6 @@ import type { Sources } from "../sources/sources.ts"
 import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
-import { type ArrowDirection, asArrow, type VerticalArrow } from "./arrows.ts"
 import { createDetailsPane, type FieldMove, type TabName } from "./details-pane.ts"
 import { createPodsTab } from "./pods-tab.ts"
 import { createPortalTree } from "./portal-tree.ts"
@@ -74,26 +73,6 @@ type StreamMode = "shown" | "hidden" | "maximized"
 const NOTHING_TO_COPY = "Nothing to copy here."
 const NO_URL = "There is no URL to open here."
 
-/** The tree's moves, by the action of the keys that stand for them. */
-const MOVES = new Map<string, ArrowDirection>([
-  ["up", "up"],
-  ["down", "down"],
-  ["expand", "right"],
-  ["collapse", "left"],
-])
-
-/** The Events table's moves, by the action of the keys that stand for them. */
-const EVENT_MOVES = new Map<string, VerticalArrow>([
-  ["previous-event", "up"],
-  ["next-event", "down"],
-])
-
-/** The Pods table's moves, by the action of the keys that stand for them. */
-const POD_MOVES = new Map<string, VerticalArrow>([
-  ["previous-pod", "up"],
-  ["next-pod", "down"],
-])
-
 /** The moves of the details pane's highlighted field, by the action of the keys that stand for them. */
 const FIELD_MOVES = new Map<string, FieldMove>([
   ["previous-field", "previous"],
@@ -108,24 +87,6 @@ const TAB_KEYS = new Map<string, TabName>([
   ["events", "events"],
   ["pods", "pods"],
   ["yaml", "yaml"],
-])
-
-/** The rows the YAML scrolls, by the action of the keys that stand for them. */
-const SCROLLS = new Map<string, number>([
-  ["scroll-up", -1],
-  ["scroll-down", 1],
-])
-
-/** The picker's moves, by the action of the keys that stand for them. */
-const CONTEXT_MOVES = new Map<string, VerticalArrow>([
-  ["previous-context", "up"],
-  ["next-context", "down"],
-])
-
-/** The rows the stream scrolls, by the action of the keys that stand for them. */
-const STREAM_SCROLLS = new Map<string, number>([
-  ["stream-up", -1],
-  ["stream-down", 1],
 ])
 
 const keymap = createKeymap([
@@ -144,39 +105,41 @@ const keymap = createKeymap([
   { keys: "m", action: "maximize-stream", description: "maximize stream" },
   { keys: "/", action: "filter-stream", description: "filter stream" },
   { keys: "f", action: "follow", description: "follow node" },
-  // The tree takes the arrows itself; the letters reach the app, which moves the tree with them.
-  { keys: ["up", "k"], action: "up", description: "move up", scope: TREE },
-  { keys: ["down", "j"], action: "down", description: "move down", scope: TREE },
-  { keys: ["right", "l"], action: "expand", description: "expand", scope: TREE },
-  { keys: ["left", "h"], action: "collapse", description: "collapse", scope: TREE },
-  { keys: ["up", "k"], action: "previous-field", description: "previous field", scope: DETAILS },
-  { keys: ["down", "j"], action: "next-field", description: "next field", scope: DETAILS },
+  // The tree moves its highlight with Up and Down itself, and expands and collapses with Right and
+  // Left: those bindings are there for the help. The explorer leaves Enter to the app, which
+  // expands or collapses the selected node with it.
+  { keys: "up", action: "up", description: "move up", scope: TREE },
+  { keys: "down", action: "down", description: "move down", scope: TREE },
+  { keys: "enter", action: "toggle", description: "expand or collapse", scope: TREE },
+  { keys: "right", action: "expand", description: "expand", scope: TREE },
+  { keys: "left", action: "collapse", description: "collapse", scope: TREE },
+  // The Status's viewport leaves the arrows to the app, which moves the highlighted field with them.
+  { keys: "up", action: "previous-field", description: "previous field", scope: DETAILS },
+  { keys: "down", action: "next-field", description: "next field", scope: DETAILS },
   { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
   { keys: "end", action: "last-field", description: "last field", scope: DETAILS },
-  // The tables take the arrows themselves; the letters reach the app, which moves the tables with them.
-  { keys: ["up", "k"], action: "previous-event", description: "previous event", scope: EVENTS },
-  { keys: ["down", "j"], action: "next-event", description: "next event", scope: EVENTS },
-  { keys: ["up", "k"], action: "previous-pod", description: "previous pod", scope: PODS },
-  { keys: ["down", "j"], action: "next-pod", description: "next pod", scope: PODS },
-  // The YAML's viewport takes the arrows itself; the letters reach the app, which scrolls it.
-  { keys: ["up", "k"], action: "scroll-up", description: "scroll up", scope: YAML },
-  { keys: ["down", "j"], action: "scroll-down", description: "scroll down", scope: YAML },
-  // The stream's viewport takes the arrows itself; the letters reach the app, which scrolls it.
-  { keys: ["up", "k"], action: "stream-up", description: "scroll up", scope: STREAM },
-  { keys: ["down", "j"], action: "stream-down", description: "scroll down", scope: STREAM },
+  // The tables and the viewports move with the arrows themselves: these bindings are there for the help.
+  { keys: "up", action: "previous-event", description: "previous event", scope: EVENTS },
+  { keys: "down", action: "next-event", description: "next event", scope: EVENTS },
+  { keys: "up", action: "previous-pod", description: "previous pod", scope: PODS },
+  { keys: "down", action: "next-pod", description: "next pod", scope: PODS },
+  { keys: "up", action: "scroll-up", description: "scroll up", scope: YAML },
+  { keys: "down", action: "scroll-down", description: "scroll down", scope: YAML },
+  { keys: "up", action: "stream-up", description: "scroll up", scope: STREAM },
+  { keys: "down", action: "stream-down", description: "scroll down", scope: STREAM },
   // The filter's input takes Enter, and its layer Escape: these are here for the help.
   { keys: "enter", action: "keep-filter", description: "keep filter", scope: FILTER },
   { keys: "escape", action: "clear-filter", description: "clear filter", scope: FILTER },
-  // The picker sees each key before its list does, and moves the list's highlight with these.
-  { keys: ["up", "k"], action: "previous-context", description: "previous context", scope: PICKER },
-  { keys: ["down", "j"], action: "next-context", description: "next context", scope: PICKER },
+  // The picker sees each key before its list does, and leaves the arrows to it: these two are for the help.
+  { keys: "up", action: "previous-context", description: "previous context", scope: PICKER },
+  { keys: "down", action: "next-context", description: "next context", scope: PICKER },
   { keys: "enter", action: "choose-context", description: "switch to it", scope: PICKER },
   { keys: "escape", action: "close", description: "close", scope: DIALOG },
 ])
 
 /**
  * The help line names the focused pane's keys, then the keys that work everywhere, each action
- * by its shortest key, so `k` rather than `up`; the full help lists them all.
+ * by its shortest key, so `q` rather than `ctrl+c`; the full help lists them all.
  */
 function helpLine(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
   const ordered = [
@@ -259,11 +222,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
   let picker: Picker = { open: false, contexts: undefined, error: "", highlighted: "" }
   /** How many times the picker has read the contexts: only the newest read fills it. */
   let reads = 0
-  /** Moves the picker's highlight as the arrow key a key stands for does. */
-  let moveInPicker: (key: Key) => boolean = () => false
   /** The redraw due at the next whole second while an age is shown, so that it moves on. */
   let ageTick: ReturnType<typeof setTimeout> | undefined
-  /** What the last copy or open said, which the help line shows in place of the keys until the next key. */
+  /** What the last copy or open said, which the help line shows in place of the keys until the next key the app takes. */
   let message = ""
   options.store.listen(() => options.redraw())
 
@@ -381,45 +342,24 @@ export function createViewer(options: ViewerOptions): AppOptions {
   /** What a key does while the picker is open: true when it did something. */
   function pickerKeys(key: Key) {
     const action = keymap.handle(key, [PICKER, DIALOG])
-    const move = action === null ? undefined : CONTEXT_MOVES.get(action)
-    if (move) {
-      return moveInPicker(asArrow(key, move))
-    }
     if (action === "choose-context") {
       if (picker.contexts?.includes(picker.highlighted)) {
         choose(picker.highlighted)
       }
       return true
     }
-    // Escape is left to the dialog, which closes on it; no other key acts behind it.
-    return action === "quit" ? act(action, key) : false
+    // Escape is left to the dialog, which closes on it, and the arrows to the list; no other key acts behind it.
+    return action === "quit" ? act(action) : false
   }
 
   /** Runs the action a key stands for; false when it has none here. */
-  function act(action: string | null, key: Key): boolean {
-    const move = action === null ? undefined : MOVES.get(action)
-    if (move) {
-      return views.tree.move(key, move)
-    }
-    const eventMove = action === null ? undefined : EVENT_MOVES.get(action)
-    if (eventMove) {
-      return views.details.moveEvent(key, eventMove)
-    }
-    const podMove = action === null ? undefined : POD_MOVES.get(action)
-    if (podMove) {
-      return views.pods.move(key, podMove)
+  function act(action: string | null): boolean {
+    if (action === "toggle") {
+      return views.tree.toggle()
     }
     const fieldMove = action === null ? undefined : FIELD_MOVES.get(action)
     if (fieldMove) {
       return views.details.move(fieldMove)
-    }
-    const scroll = action === null ? undefined : SCROLLS.get(action)
-    if (scroll) {
-      return views.details.scroll(scroll)
-    }
-    const streamScroll = action === null ? undefined : STREAM_SCROLLS.get(action)
-    if (streamScroll) {
-      return views.stream.scroll(streamScroll)
     }
     const tab = action === null ? undefined : TAB_KEYS.get(action)
     if (tab) {
@@ -487,7 +427,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         open: helpOpen,
         onOpenChange: (open) => (helpOpen = open),
         // Escape is left to the dialog, which closes on it.
-        keys: (key: Key) => act(keymap.handle(key, DIALOG), key),
+        keys: (key: Key) => act(keymap.handle(key, DIALOG)),
       },
       (root) =>
         Dialog.Content(root, center(frame.rect, Math.min(width, frame.rect.columns - 2), rows.length + 2), (content) =>
@@ -548,10 +488,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
               typeahead: false,
               autoFocus: true,
             },
-            (list) => {
-              moveInPicker = (key) => list.api.navigate(key)
-              Listbox.Content(list, content.rect)
-            },
+            (list) => Listbox.Content(list, content.rect),
           )
         }),
     )
@@ -639,7 +576,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     view,
     keys: (key) => {
       message = ""
-      return act(keymap.handle(key, focusedScope()), key)
+      return act(keymap.handle(key, focusedScope()))
     },
     // The terminal's own palette, through the default theme.
     theme: defaultTheme,

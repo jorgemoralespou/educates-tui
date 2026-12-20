@@ -158,15 +158,19 @@ describe("the stream pane", () => {
     create("solo-io-w05-new2")
     assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-new2  created", "the newest is in view again")
 
-    // The wheel scrolls back too, and `k` and `j` scroll as the arrows do.
+    // The wheel scrolls back too, and the arrows scroll, while `j` and `k` don't.
     const top = app.find("Activity")
     assert.ok(top)
     app.wheel(10, top.y + 2, "up")
     assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted")
-    app.press("j")
+    app.press("down")
     assert.equal(last(), "16:56:25  WorkshopAllocation solo-io-w05-7ctf  deleted")
-    app.press("k")
+    app.press("up")
     assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted")
+    app.press("j")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted", "j doesn't scroll")
+    app.press("k")
+    assert.equal(last(), "16:56:25  WorkshopSession solo-io-w05-7ctf  deleted", "k doesn't scroll")
   })
 
   test("keeps the entries in view while scrolled back as the oldest are dropped", async () => {
@@ -217,7 +221,7 @@ describe("the stream pane", () => {
     assert.equal(app.focused(), "stream/viewport")
     app.press("a")
     assert.equal(app.focused(), "tree/content")
-    assert.match(app.screen()[29] ?? "", /^ k move up · j move down · /)
+    assert.match(app.screen()[29] ?? "", /^ up move up · down move down · /)
   })
 
   test("m maximizes the pane over the explorer with the focus, and restores it", async () => {
@@ -228,7 +232,7 @@ describe("the stream pane", () => {
     assert.equal(app.find("Explorer"), null)
     assert.equal(app.find("Activity")?.y, 1)
     assert.equal(app.focused(), "stream/viewport")
-    assert.match(app.screen()[29] ?? "", /^ k scroll up · j scroll down · /, "the help line names the stream's keys")
+    assert.match(app.screen()[29] ?? "", /^ up scroll up · down scroll down · /, "the help line names the stream's keys")
     assert.equal(stream(app).length, 26)
     assert.deepEqual(stream(app).slice(0, 2), [
       "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions · 11 workshops",
@@ -256,7 +260,7 @@ describe("the stream pane", () => {
     const watch = "kubectl --context kind-educates get pods -n solo-io-ui --watch --output-watch-events -o json"
     runner.on("kubectl --context kind-educates get pods -n solo-io-ui -o json").returns('{"items": []}\n')
     runner.on(watch).hangs()
-    app.press("j")
+    app.press("down")
     app.press("3")
     await flush()
     const running = () => runner.running().filter((handle) => [handle.command, ...handle.args].join(" ") === watch)
@@ -271,10 +275,10 @@ describe("the stream pane", () => {
   test("y copies the selected node's name while maximized, not a field of the details pane out of view", async () => {
     const { app, runner } = await open("healthy-install")
     runner.on("pbcopy").returns("")
-    app.press("j")
+    app.press("down")
     app.press("tab")
-    app.press("j")
-    app.press("j")
+    app.press("down")
+    app.press("down")
     app.press("m")
     assert.equal(app.focused(), "stream/viewport")
     app.press("y")

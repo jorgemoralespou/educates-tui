@@ -53,7 +53,7 @@ describe("y copies", () => {
   test("the selected node's name while the tree has the focus, with pbcopy on macOS", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "solo-io" }])
     assert.equal(helpLine(app), "Copied solo-io.")
@@ -62,7 +62,7 @@ describe("y copies", () => {
   test("with wl-copy on Linux when it is on the PATH", async () => {
     const { app, runner } = await open("healthy-install", "linux")
     runner.on("wl-copy").returns("")
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.deepEqual(runner.stdin, [{ line: "wl-copy", text: "solo-io" }])
     assert.equal(helpLine(app), "Copied solo-io.")
@@ -72,7 +72,7 @@ describe("y copies", () => {
     const { app, runner } = await open("healthy-install", "linux")
     runner.on("wl-copy").missing()
     runner.on("xclip -selection clipboard").returns("")
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.deepEqual(
       runner.stdin.filter((written) => written.line === "xclip -selection clipboard"),
@@ -90,7 +90,7 @@ describe("y copies", () => {
       for (const command of commands) {
         runner.on(command).missing()
       }
-      press(app, "j", "y")
+      press(app, "down", "y")
       await flush()
       assert.equal(helpLine(app), "Copying is not available: no clipboard command is on the PATH.")
     })
@@ -98,7 +98,7 @@ describe("y copies", () => {
 
   test("nothing on another platform, and says copying is not available", async () => {
     const { app, runner } = await open("healthy-install", "win32")
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.deepEqual(runner.stdin, [])
     assert.equal(helpLine(app), "Copying is not available: no clipboard command is on the PATH.")
@@ -107,7 +107,7 @@ describe("y copies", () => {
   test("and says so when the clipboard command fails", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").fails("pbcopy: it broke\n", 1)
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.equal(helpLine(app), "Couldn't copy: pbcopy exited with 1.")
   })
@@ -115,17 +115,17 @@ describe("y copies", () => {
   test("says so in the help line until the next key, which brings the keys back", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.equal(helpLine(app), "Copied solo-io.")
-    press(app, "j")
-    assert.match(helpLine(app), /^k move up · j move down · /)
+    press(app, "1")
+    assert.match(helpLine(app), /^up move up · down move down · /)
   })
 
   test("and says so when the clipboard command can't start", async () => {
     const { app } = await open("healthy-install", "darwin")
     // The fake runner throws for a command line it has no script for, as spawn does for arguments it refuses.
-    press(app, "j", "y")
+    press(app, "down", "y")
     await flush()
     assert.equal(helpLine(app), "Couldn't start the command.")
   })
@@ -157,12 +157,12 @@ describe("y copies", () => {
   test("the highlighted field's value while the details pane has the focus", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
-    press(app, "j", "tab", "j", "j", "y")
+    press(app, "down", "tab", "down", "down", "y")
     await flush()
     assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "https://solo-io-ui.default.educates.test" }])
     assert.equal(helpLine(app), "Copied URL.")
 
-    press(app, "j", "j", "y")
+    press(app, "down", "down", "y")
     await flush()
     assert.equal(runner.stdin[1]?.text.split("\n")[0], "lab-a01-llm-consumption", "a list is copied a line a name")
     assert.equal(runner.stdin[1]?.text.split("\n").length, 11)
@@ -171,7 +171,7 @@ describe("y copies", () => {
   test("nothing for a field without a value, and says so", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
-    press(app, "j", "tab", "j", "y")
+    press(app, "down", "tab", "down", "y")
     await flush()
     assert.deepEqual(runner.stdin, [])
     assert.equal(helpLine(app), "Nothing to copy here.")
@@ -180,7 +180,7 @@ describe("y copies", () => {
   test("the selected node's name while the details pane has the focus on its YAML", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
-    press(app, "j", "4", "tab", "y")
+    press(app, "down", "4", "tab", "y")
     await flush()
     assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "solo-io" }])
   })
@@ -201,7 +201,7 @@ describe("o opens", () => {
   test("the selected portal's URL with open on macOS", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("open https://solo-io-ui.default.educates.test").returns("")
-    press(app, "j", "o")
+    press(app, "down", "o")
     await flush()
     assert.ok(runner.started.includes("open https://solo-io-ui.default.educates.test"))
     assert.equal(helpLine(app), "Opened https://solo-io-ui.default.educates.test.")
@@ -210,7 +210,7 @@ describe("o opens", () => {
   test("with xdg-open on Linux", async () => {
     const { app, runner } = await open("healthy-install", "linux")
     runner.on("xdg-open https://solo-io-ui.default.educates.test").returns("")
-    press(app, "j", "o")
+    press(app, "down", "o")
     await flush()
     assert.ok(runner.started.includes("xdg-open https://solo-io-ui.default.educates.test"))
     assert.equal(helpLine(app), "Opened https://solo-io-ui.default.educates.test.")
@@ -222,7 +222,7 @@ describe("o opens", () => {
     // The session has its URL once its allocation is through.
     const allocations = scenario.documents.filter((document) => document.watch === "watch.workshopallocations")
     scenario.releaseThrough((document) => document === allocations[3])
-    press(app, "j", "j", "j", "j", "j", "j", "l", "l", "tab", "o")
+    press(app, "down", "down", "down", "down", "down", "down", "enter", "down", "tab", "o")
     await flush()
     assert.ok(runner.started.includes("open https://solo-io-w05-7ctf.default.educates.test"))
   })
@@ -231,7 +231,7 @@ describe("o opens", () => {
     const { app, runner, scenario } = await open("healthy-install", "darwin")
     runner.on("open https://educates.dev/workshops/kagent").returns("")
     scenario.print("watch.workshops", withSpec(scenario, "watch.workshops", { url: "https://educates.dev/workshops/kagent" }))
-    press(app, "end", "l", "j", "o")
+    press(app, "end", "enter", "down", "o")
     await flush()
     assert.ok(runner.started.includes("open https://educates.dev/workshops/kagent"))
   })
@@ -239,7 +239,7 @@ describe("o opens", () => {
   test("nothing on an environment, a root, a workshop without a URL or the strip, and says there is no URL", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     const opened = () => runner.started.filter((line) => line.startsWith("open "))
-    for (const keys of [["o"], ["j", "j", "o"], ["end", "l", "j", "o"], ["shift+tab", "o"]]) {
+    for (const keys of [["o"], ["down", "down", "o"], ["end", "enter", "down", "o"], ["shift+tab", "o"]]) {
       press(app, ...keys)
       await flush()
       assert.deepEqual(opened(), [])
@@ -250,7 +250,7 @@ describe("o opens", () => {
   test("and says so when the command fails", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("open https://solo-io-ui.default.educates.test").fails("", 1)
-    press(app, "j", "o")
+    press(app, "down", "o")
     await flush()
     assert.equal(helpLine(app), "Couldn't open https://solo-io-ui.default.educates.test: open exited with 1.")
   })
@@ -259,7 +259,7 @@ describe("o opens", () => {
     for (const platform of ["linux", "win32"]) {
       const { app, runner } = await open("healthy-install", platform)
       runner.on("xdg-open https://solo-io-ui.default.educates.test").missing()
-      press(app, "j", "o")
+      press(app, "down", "o")
       await flush()
       assert.equal(helpLine(app), "Opening a URL is not available: no open-URL command is on the PATH.", platform)
     }
@@ -321,7 +321,7 @@ function screens(app: TestApp) {
 describe("the admin password", () => {
   test("shows masked in a portal's Status, with the key that copies it", async () => {
     const { app } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
-    press(app, "j")
+    press(app, "down")
     assert.ok(pane(app).includes("Admin password •••••••• y copies it"), pane(app).join("\n"))
   })
 })
@@ -332,7 +332,7 @@ describe("y on the admin password", () => {
     runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
     runner.on("pbcopy").returns("")
     const steps = screens(app)
-    steps.press("j", "tab", "end", "y")
+    steps.press("down", "tab", "end", "y")
     await steps.flush()
     assert.deepEqual(
       runner.started.filter((line) => / get secrets?( |$)/.test(line)),
@@ -368,7 +368,7 @@ describe("y on the admin password", () => {
       script(runner, secretRead(scenario))
       runner.on("pbcopy").returns("")
       const steps = screens(app)
-      steps.press("j", "tab", "end", "y")
+      steps.press("down", "tab", "end", "y")
       await steps.flush()
       assert.equal(helpLine(app), "Couldn't read the admin password of solo-io.")
       assert.deepEqual(runner.stdin, [], "nothing is copied")
@@ -381,7 +381,7 @@ describe("y on the admin password", () => {
     runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
     runner.on("pbcopy").fails(`pbcopy: can't take ${PASSWORD}\n`, 1)
     const steps = screens(app)
-    steps.press("j", "tab", "end", "y")
+    steps.press("down", "tab", "end", "y")
     await steps.flush()
     assert.equal(helpLine(app), "Couldn't copy: pbcopy exited with 1.")
     steps.assertNoPassword()
@@ -393,7 +393,7 @@ describe("y on the admin password", () => {
     runner.on("wl-copy").missing()
     runner.on("xclip -selection clipboard").missing()
     const steps = screens(app)
-    steps.press("j", "tab", "end", "y")
+    steps.press("down", "tab", "end", "y")
     await steps.flush()
     assert.equal(helpLine(app), "Copying is not available: no clipboard command is on the PATH.")
     steps.assertNoPassword()
@@ -403,7 +403,7 @@ describe("y on the admin password", () => {
     const { app, runner, scenario, store } = await open("healthy-install", "darwin", { columns: 140, rows: 40 })
     runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
     runner.on("pbcopy").returns("")
-    press(app, "j", "tab", "end", "y")
+    press(app, "down", "tab", "end", "y")
     await flush()
     assert.equal(runner.stdin[0]?.text, PASSWORD)
     const held = JSON.stringify([
@@ -430,7 +430,7 @@ describe("y on the admin password", () => {
         status: { educates: { ...object.status?.educates, credentialSecrets: undefined } },
       },
     })
-    press(app, "j")
+    press(app, "down")
     assert.ok(pane(app).includes("Admin password –"), pane(app).join("\n"))
     press(app, "tab", "end", "y")
     await flush()
@@ -444,7 +444,7 @@ describe("y on the admin password", () => {
     runner.on(secretRead(scenario)).returns(readFileSync(SECRET, "utf8"))
     runner.on("pbcopy").returns("")
     runner.on("open https://solo-io-ui.default.educates.test").returns("")
-    press(app, "j", "y", "o", "tab", "y", "end", "y", "4", "y", "1", "y")
+    press(app, "down", "y", "o", "tab", "y", "end", "y", "4", "y", "1", "y")
     await flush()
     assert.ok(!runner.started.some((line) => line.includes("robot")))
     assert.deepEqual(

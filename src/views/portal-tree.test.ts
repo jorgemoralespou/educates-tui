@@ -136,7 +136,7 @@ describe("the Portals tree", () => {
       madeFrom(scenario, "watch.workshopenvironments", { name: "solo-io-w00", phase: "Pending" }),
     )
     // Down to solo-io-w05, open it, and back to the top, so that no coloured row is highlighted.
-    for (const key of ["j", "j", "j", "j", "j", "j", "j", "l"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "down", "enter"]) {
       app.press(key)
     }
     app.press("home")
@@ -161,40 +161,78 @@ describe("the Portals tree", () => {
     assert.ok(app.cell(portal.x + "solo-io  ".length, portal.y).dim, "what follows a name is muted")
   })
 
-  test("moves with the arrows and hjkl, expanding with right or l and collapsing with left or h", async () => {
+  test("moves with the up and down arrows, and j, k, h and l do nothing", async () => {
     const { app, scenario } = await open("session-lifecycle")
     scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
     assert.equal(highlighted(app), "▾ Portals")
-    app.press("j")
+    app.press("down")
     assert.match(highlighted(app) ?? "", /^▾ solo-io /)
     app.press("down")
     assert.match(highlighted(app) ?? "", /^solo-io-w01 /)
-    app.press("k")
-    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
-    app.press("h")
-    assert.match(highlighted(app) ?? "", /^▸ solo-io /)
-    assert.ok(!shows(app, "solo-io-w01"), "h collapses the portal")
-    app.press("l")
-    assert.ok(shows(app, "solo-io-w01"), "l expands it")
-    app.press("left")
-    assert.ok(!shows(app, "solo-io-w01"), "left collapses it")
-    app.press("right")
-    assert.ok(shows(app, "solo-io-w01"), "right expands it")
     app.press("up")
-    assert.equal(highlighted(app), "▾ Portals")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
 
-    for (const key of ["j", "j", "j", "j", "j", "j"]) {
-      app.press(key)
+    app.press("j")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "j doesn't move down")
+    app.press("k")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "k doesn't move up")
+    app.press("h")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "h doesn't collapse the portal")
+    assert.ok(shows(app, "solo-io-w01"))
+    for (const _ of ["w01", "w02", "w03", "w04", "w05"]) {
+      app.press("down")
     }
     assert.match(highlighted(app) ?? "", /^▸ solo-io-w05 /)
     app.press("l")
-    assert.ok(shows(app, "solo-io-w05-7ctf"), "l expands the environment")
-    app.press("l")
-    assert.equal(highlighted(app), "solo-io-w05-7ctf", "l on an expanded node moves to its first child")
-    app.press("h")
-    assert.match(highlighted(app) ?? "", /^▾ solo-io-w05 /, "h on a leaf moves to its parent")
-    app.press("h")
-    assert.ok(!shows(app, "solo-io-w05-7ctf"), "h collapses the environment")
+    assert.match(highlighted(app) ?? "", /^▸ solo-io-w05 /, "l doesn't expand the environment")
+    assert.ok(!shows(app, "solo-io-w05-7ctf"))
+  })
+
+  test("expands a collapsed node and collapses an expanded one with Enter, and does nothing on a node without children", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    app.press("down")
+    app.press("enter")
+    assert.match(highlighted(app) ?? "", /^▸ solo-io /)
+    assert.ok(!shows(app, "solo-io-w01"), "Enter collapses the portal")
+    app.press("enter")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /)
+    assert.ok(shows(app, "solo-io-w01"), "Enter expands it")
+
+    app.press("down")
+    const before = rows(app)
+    app.press("enter")
+    assert.deepEqual(rows(app), before, "Enter does nothing on an environment without sessions")
+    assert.match(highlighted(app) ?? "", /^solo-io-w01 /)
+
+    for (const _ of ["w02", "w03", "w04", "w05"]) {
+      app.press("down")
+    }
+    app.press("enter")
+    assert.ok(shows(app, "solo-io-w05-7ctf"), "Enter expands the environment")
+    app.press("down")
+    assert.equal(highlighted(app), "solo-io-w05-7ctf")
+    const expanded = rows(app)
+    app.press("enter")
+    assert.deepEqual(rows(app), expanded, "Enter does nothing on a session")
+    app.press("up")
+    app.press("enter")
+    assert.match(highlighted(app) ?? "", /^▸ solo-io-w05 /)
+    assert.ok(!shows(app, "solo-io-w05-7ctf"), "Enter collapses the environment")
+  })
+
+  test("expands and collapses with right and left, which also move to a node's first child and its parent", async () => {
+    const { app, scenario } = await open("session-lifecycle")
+    scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
+    app.press("down")
+    app.press("left")
+    assert.ok(!shows(app, "solo-io-w01"), "left collapses the portal")
+    app.press("right")
+    assert.ok(shows(app, "solo-io-w01"), "right expands it")
+    app.press("right")
+    assert.match(highlighted(app) ?? "", /^solo-io-w01 /, "right on an expanded node moves to its first child")
+    app.press("left")
+    assert.match(highlighted(app) ?? "", /^▾ solo-io /, "left on a leaf moves to its parent")
   })
 
   test("selects a node on a click", async () => {
@@ -203,7 +241,7 @@ describe("the Portals tree", () => {
     assert.ok(at)
     app.click(at.x + 2, at.y)
     assert.match(highlighted(app) ?? "", /^solo-io-w03 /)
-    app.press("j")
+    app.press("down")
     assert.match(highlighted(app) ?? "", /^solo-io-w04 /)
   })
 
@@ -213,14 +251,14 @@ describe("the Portals tree", () => {
     app.wheel(10, 3, "down")
     assert.match(rows(app)[0] ?? "", /^ {6}solo-io-w02\b/)
     assert.equal(highlighted(app), null, "the highlighted root is scrolled out of view")
-    app.press("j")
+    app.press("down")
     assert.match(highlighted(app) ?? "", /^▾ solo-io /)
   })
 
   test("keeps expansion and selection through changes", async () => {
     const { app, scenario } = await open("session-lifecycle")
     scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "up", "up"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "up", "up"]) {
       app.press(key)
     }
     assert.match(highlighted(app) ?? "", /^solo-io-w03 /)
@@ -236,8 +274,8 @@ describe("the Portals tree", () => {
     assert.ok(shows(app, "solo-io-w00"))
 
     app.press("home")
-    app.press("j")
-    app.press("h")
+    app.press("down")
+    app.press("enter")
     scenario.print(
       "watch.workshopenvironments",
       madeFrom(scenario, "watch.workshopenvironments", { name: "solo-io-w12" }),
@@ -249,7 +287,7 @@ describe("the Portals tree", () => {
   test("moves the selection to a deleted session's environment", async () => {
     const { app, scenario } = await open("session-lifecycle")
     scenario.releaseThrough((document) => document.watch === "watch.workshopsessions")
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down"]) {
       app.press(key)
     }
     assert.equal(highlighted(app), "solo-io-w05-7ctf")
@@ -261,7 +299,7 @@ describe("the Portals tree", () => {
 
   test("moves the selection to a deleted environment's portal, and a deleted portal's root", async () => {
     const { app, scenario } = await open("healthy-install")
-    for (const key of ["j", "j", "j"]) {
+    for (const key of ["down", "down", "down"]) {
       app.press(key)
     }
     assert.match(highlighted(app) ?? "", /^solo-io-w02 /)
@@ -285,7 +323,7 @@ describe("the Portals tree", () => {
 
     app.press("end")
     assert.equal(highlighted(app), "▸ Workshops")
-    app.press("l")
+    app.press("enter")
     assert.deepEqual(rows(app).slice(13, 26), [
       "▾ Workshops",
       "    lab-a01-kagent-getting-started  Getting Started with kagent",
@@ -309,8 +347,8 @@ describe("the Portals tree", () => {
   test("follows the workshops watch, and moves a deleted workshop's selection to the Workshops root", async () => {
     const { app, scenario } = await open("healthy-install", { columns: 180, rows: 60 })
     app.press("end")
-    app.press("l")
-    app.press("j")
+    app.press("enter")
+    app.press("down")
     assert.equal(highlighted(app), "lab-a01-kagent-getting-started  Getting Started with kagent")
 
     scenario.print("watch.workshops", madeFrom(scenario, "watch.workshops", { name: "intro" }))
@@ -374,11 +412,11 @@ describe("the Portals tree", () => {
     assert.equal(rows(app)[13], "▸ Workshops")
   })
 
-  test("lists the tree's keys in the full help", async () => {
-    const { app } = await open("healthy-install")
+  test("lists the tree's keys in the full help, the arrows and Enter", async () => {
+    const { app } = await open("healthy-install", { columns: 180, rows: 40 })
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
-    for (const row of ["up, k", "down, j", "right, l", "left, h"]) {
+    for (const row of ["│ up move up", "│ down move down", "│ enter expand or collapse", "│ right expand", "│ left collapse"]) {
       assert.ok(
         lines.some((line) => line.includes(row)),
         `the help lists "${row}"`,

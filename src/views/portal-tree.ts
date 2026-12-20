@@ -1,4 +1,18 @@
-import { type Frame, type Key, type Rect, type StyleInput, text, Tree, type TreeItem, truncate, widthOf } from "tui"
+import {
+  definePrimitive,
+  type Frame,
+  type Key,
+  mergeStyles,
+  type PrimitiveContext,
+  type Rect,
+  type RootProps,
+  type StyleInput,
+  text,
+  Tree,
+  type TreeItem,
+  truncate,
+  widthOf,
+} from "tui"
 import type { PhaseGroup } from "../store/phase.ts"
 import {
   type EnvironmentNode,
@@ -9,7 +23,6 @@ import {
   WORKSHOPS_ROOT,
 } from "../store/store.ts"
 import { NONE, plural } from "../words.ts"
-import { type ArrowDirection, asArrow } from "./arrows.ts"
 import { phaseStyle } from "./phase-style.ts"
 
 /** What the tree calls a node that isn't a resource: a root, or the group. Any other id is its own name. */
@@ -35,6 +48,31 @@ interface Shown {
 
 type TreePart = Parameters<Parameters<typeof Tree.Root>[2]>[0]
 
+/** What the explorer's part is drawn with. */
+interface ExplorerProps extends RootProps {
+  /** Takes a key pressed while the explorer has the focus: true when it did something. */
+  keys: (key: Key) => boolean
+}
+
+/**
+ * The part that takes the explorer's focus, with the tree drawn inside it. tui's tree takes every
+ * key it knows while it has the focus, Enter included, so the tree is drawn without any: this
+ * part takes the keys, hands the tree those that move its highlight and leaves the rest to the
+ * app's.
+ */
+const Explorer = definePrimitive({
+  name: "explorer",
+  state: (_context: PrimitiveContext<ExplorerProps>) => ({}),
+  api: () => ({}),
+  slots: (slot, Root) => ({
+    Root,
+    Content: slot("content", { focusable: true, keys: (key, part) => part.props.keys(key) }),
+  }),
+})
+
+/** The keys the explorer leaves to the app's rather than hand them to the tree. */
+const APP_KEYS = new Set(["enter"])
+
 /** The explorer's tree, with the view state that keeps it in place while the store changes. */
 export interface PortalTree {
   /**
@@ -42,8 +80,8 @@ export interface PortalTree {
    * as while the details pane shows the strip instead.
    */
   draw(frame: Frame, rect: Rect, showSelection: boolean): void
-  /** Does what the arrow key `direction` does in the tree, for a key that stands for it. */
-  move(key: Key, direction: ArrowDirection): boolean
+  /** Expands the selected node when it is collapsed and collapses it when it is expanded; false when it has no children. */
+  toggle(): boolean
   /** Whether the tree has the focus. */
   focused(): boolean
   /** The id of the node the highlight is on: the selected node. */
@@ -129,10 +167,10 @@ function ancestorsOf(id: string, parents: ReadonlyMap<string, string>) {
 }
 
 /**
- * Draws one row as tui's own tree item does, with the name in its phase group's colour, and the
- * selected row in the plain style unless `showSelection`.
+ * Draws one row as tui's own tree item does, with the name in its phase group's colour, the
+ * selected row in the plain style unless `showSelection`, and in the highlight while `focused`.
  */
-function drawRow(item: TreePart, shown: Shown | undefined, showSelection: boolean) {
+function drawRow(item: TreePart, shown: Shown | undefined, showSelection: boolean, focused: boolean) {
   const row = item.api.row(item.value)
   if (!row || !shown) {
     return
@@ -146,9 +184,11 @@ function drawRow(item: TreePart, shown: Shown | undefined, showSelection: boolea
   const { x, y, columns } = item.rect
   const current = item.api.current() === item.value
   const highlighted = current && showSelection
+  // tui highlights the row the keys are on while its tree has the focus, which the explorer's part holds.
+  const style = current && focused ? item.frame.styles.style(mergeStyles(item.theme.selected, item.theme.highlight)) : item.style
   // The selected row drawn as any other is.
-  const rowStyle = current && !showSelection ? undefined : item.style
-  const styled = (input: StyleInput) => (highlighted ? item.style : item.frame.styles.style(input))
+  const rowStyle = current && !showSelection ? undefined : style
+  const styled = (input: StyleInput) => (highlighted ? style : item.frame.styles.style(input))
   let at = text(item.frame, x, y, " ".repeat(row.depth * item.spacing.indent) + marker, rowStyle, item.rect)
   at = text(item.frame, at, y, shown.name, shown.group ? styled(phaseStyle(item.theme, shown.group)) : rowStyle, item.rect)
   if (shown.details !== "") {
@@ -170,6 +210,7 @@ export function createPortalTree(store: Store): PortalTree {
   const seen = new Set<string>()
   let hasFocus = false
   let navigate: (key: Key) => boolean = () => false
+  let toggle: () => boolean = () => false
 
   function draw(frame: Frame, rect: Rect, showSelection: boolean) {
     if (store.install() === "not-installed") {
@@ -192,10 +233,30 @@ export function createPortalTree(store: Store): PortalTree {
     }
     ancestors = ancestorsOf(highlighted, parents)
 
+    Explorer.Root(
+      frame,
+      { id: "tree", label: "Explorer", autoFocus: true, keys: (key) => !APP_KEYS.has(key.name) && navigate(key) },
+      (explorer) =>
+        Explorer.Content(explorer, rect, (part) => {
+          // tui calls `onFocus` only once the frame is drawn: what's drawn after the tree, the help
+          // line, would show the focus a frame late.
+          hasFocus = part.focused
+          drawTree(frame, rect, items, shown, showSelection)
+        }),
+    )
+  }
+
+  function drawTree(
+    frame: Frame,
+    rect: Rect,
+    items: TreeItem[],
+    shown: ReadonlyMap<string, Shown>,
+    showSelection: boolean,
+  ) {
     Tree.Root(
       frame,
       {
-        id: "tree",
+        id: "tree-rows",
         label: "Explorer",
         items,
         expanded,
@@ -206,21 +267,23 @@ export function createPortalTree(store: Store): PortalTree {
         onHighlight: (value) => {
           highlighted = value
         },
-        // The selected node is the highlighted one: Enter and a click choose nothing else.
+        // The selected node is the highlighted one: a click chooses nothing else.
         value: highlighted,
         onValueChange: (value) => {
           highlighted = value
         },
+        // The explorer's part takes the keys.
+        focusable: false,
         // Letters are the app's keys, not a search of the tree.
         typeahead: false,
-        autoFocus: true,
       },
       (root) => {
         navigate = (key) => root.api.navigate(key)
+        toggle = () => {
+          const at = root.api.current()
+          return root.api.row(at)?.hasChildren === true && root.api.toggle(at)
+        }
         Tree.Content(root, rect, (content) => {
-          // tui calls `onFocus` only once the frame is drawn: what's drawn after the tree, the help
-          // line, would show the focus a frame late.
-          hasFocus = content.focused
           const all = content.api.rows()
           const offset = content.api.settle(content.rect.rows)
           for (let row = 0; row < content.rect.rows && offset + row < all.length; row++) {
@@ -229,7 +292,7 @@ export function createPortalTree(store: Store): PortalTree {
               const place = { x: content.rect.x, y: content.rect.y + row, columns: content.rect.columns, rows: 1 }
               // The tree marks its selected row whenever it has the focus.
               const marked = showSelection || hasFocus
-              Tree.Item(content, place, (item) => drawRow(item, shown.get(item.value), marked), entry)
+              Tree.Item(content, place, (item) => drawRow(item, shown.get(item.value), marked, hasFocus), entry)
             }
           }
         })
@@ -239,7 +302,7 @@ export function createPortalTree(store: Store): PortalTree {
 
   return {
     draw,
-    move: (key, direction) => navigate(asArrow(key, direction)),
+    toggle: () => toggle(),
     focused: () => hasFocus,
     selected: () => highlighted,
   }

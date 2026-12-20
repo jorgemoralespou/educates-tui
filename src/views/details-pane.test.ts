@@ -92,7 +92,7 @@ describe("the details pane", () => {
 
   test("shows a portal's phase, message, URL, namespace, workshops, environments, sessions and admin password", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 40 })
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
     assert.deepEqual(pane(app).slice(0, 20), [
       "Status Events Pods YAML",
@@ -138,7 +138,7 @@ describe("the details pane", () => {
   test("shows an environment's phase, message, workshop, portal, namespace, capacity, reserved and sessions", async () => {
     const { app, scenario } = await open("session-lifecycle")
     scenario.releaseThrough((document) => document.value.object.status?.educates?.phase === "Allocated")
-    for (const key of ["j", "j", "j", "j", "j", "j"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down"]) {
       app.press(key)
     }
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05")
@@ -160,7 +160,7 @@ describe("the details pane", () => {
     const { app, scenario } = await open("session-lifecycle")
     const allocations = scenario.documents.filter((document) => document.watch === "watch.workshopallocations")
     scenario.releaseThrough((document) => document === allocations[3])
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down"]) {
       app.press(key)
     }
     assert.equal(title(app), "WorkshopSession solo-io-w05-7ctf")
@@ -184,7 +184,7 @@ describe("the details pane", () => {
     const { app, scenario } = await open("session-lifecycle")
     const allocations = scenario.documents.filter((document) => document.watch === "watch.workshopallocations")
     scenario.releaseThrough((document) => document === allocations[3])
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down"]) {
       app.press(key)
     }
     assert.ok(pane(app).includes("Age 5m"), pane(app).join("\n"))
@@ -196,7 +196,7 @@ describe("the details pane", () => {
   test("shows a workshop's title, difficulty, duration, URL, the portals listing it and the environments running it", async () => {
     const { app, scenario } = await open("throwaway-environments", { columns: 120, rows: 40 })
     scenario.release()
-    for (const key of ["end", "l", "j", "j"]) {
+    for (const key of ["end", "enter", "down", "down"]) {
       app.press(key)
     }
     assert.equal(title(app), "Workshop lab-a01-llm-consumption")
@@ -216,7 +216,7 @@ describe("the details pane", () => {
     const { app, scenario } = await open("session-lifecycle")
     const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     scenario.releaseThrough((document) => document === sessions[0])
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down"]) {
       app.press(key)
     }
     const phase = () => pane(app)[2]
@@ -243,22 +243,22 @@ describe("the details pane", () => {
   test("Tab moves the focus between the tree and the details pane, and the help line names its keys", async () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
-    const treeKeys = "k move up · j move down · l expand · h collapse"
-    const detailsKeys = "k previous field · j next field · home first field · end last field"
+    const treeKeys = "up move up · down move down · enter expand or collapse · right expand · left collapse"
+    const detailsKeys = "up previous field · down next field · home first field · end last field"
     assert.ok(help().startsWith(treeKeys), help())
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
     assert.ok(help().endsWith("? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
-    app.press("j")
-    assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
+    app.press("down")
+    assert.equal(title(app), "TrainingPortal solo-io", "down moves in the details pane, not in the tree")
 
     // The strip comes before the tree in the cycle, so back to the tree is Shift+Tab.
     app.press("shift+tab")
     assert.ok(help().startsWith(treeKeys), help())
-    app.press("j")
+    app.press("down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
 
     app.press("tab")
@@ -269,22 +269,22 @@ describe("the details pane", () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     const keys = new Map([
-      ["1", "k previous field"],
-      ["2", "k previous event"],
-      ["3", "k previous pod"],
-      ["4", "k scroll up"],
+      ["1", "up previous field"],
+      ["2", "up previous event"],
+      ["3", "up previous pod"],
+      ["4", "up scroll up"],
     ])
-    app.press("j")
+    app.press("down")
     app.press("2")
-    assert.ok(help().startsWith("k move up"), `2 leaves the focus in the tree: ${help()}`)
+    assert.ok(help().startsWith("up move up"), `2 leaves the focus in the tree: ${help()}`)
     app.press("1")
     app.press("tab")
     for (const key of ["2", "3", "4", "1", "3", "2", "4", "3", "1"]) {
       app.press(key)
       assert.ok(help().startsWith(keys.get(key) ?? ""), `after ${key}: ${help()}`)
     }
-    app.press("j")
-    assert.equal(title(app), "TrainingPortal solo-io", "j moves in the details pane, not in the tree")
+    app.press("down")
+    assert.equal(title(app), "TrainingPortal solo-io", "down moves in the details pane, not in the tree")
   })
 
   test("the help line offers only the tabs and the URL the selected node has, its tabs as one entry", async () => {
@@ -293,41 +293,45 @@ describe("the details pane", () => {
     /** The tab keys and the open key the help line offers. */
     const offered = () => help().match(/\b[1-4]\S* (\/ [1-4] )?tabs?\b|\b[1-4] \w+ tab\b|\bo open URL\b/g) ?? []
     assert.deepEqual(offered(), [], "the Portals root, which has only the Status")
-    app.press("j")
+    app.press("down")
     assert.deepEqual(offered(), ["1-4 tabs", "o open URL"], "a portal")
-    app.press("j")
+    app.press("down")
     assert.deepEqual(offered(), ["1-4 tabs"], "an environment")
     // The Workshops root, then its first workshop.
     app.press("end")
     assert.deepEqual(offered(), [], "the Workshops root")
-    app.press("l")
-    app.press("j")
+    app.press("enter")
+    app.press("down")
     assert.deepEqual(offered(), ["1 / 4 tabs"], "a workshop, which the recording gives no URL")
     app.press("shift+tab")
     assert.deepEqual(offered(), ["1 / 4 tabs"], "the strip")
   })
 
-  test("highlights one field at a time while it has the focus", async () => {
+  test("highlights one field at a time while it has the focus, moving with the arrows only", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 40 })
-    app.press("j")
+    app.press("down")
     assert.deepEqual(highlightedRows(app), [], "nothing is highlighted while the tree has the focus")
 
     app.press("tab")
     assert.deepEqual(highlightedRows(app), ["Phase Running"])
-    app.press("j")
+    app.press("down")
     assert.deepEqual(highlightedRows(app), ["Message –"])
     app.press("down")
     assert.deepEqual(highlightedRows(app), ["URL https://solo-io-ui.default.educates.test"])
-    app.press("k")
     app.press("up")
-    app.press("k")
+    app.press("up")
+    app.press("up")
     assert.deepEqual(highlightedRows(app), ["Phase Running"], "the highlight stops at the first field")
     app.press("end")
     assert.deepEqual(highlightedRows(app), ["Admin password •••••••• y copies it"])
-    app.press("j")
+    app.press("down")
     assert.deepEqual(highlightedRows(app), ["Admin password •••••••• y copies it"], "and at the last")
+    app.press("k")
+    assert.deepEqual(highlightedRows(app), ["Admin password •••••••• y copies it"], "k doesn't move it")
     app.press("home")
-    for (const key of ["j", "j", "j", "j"]) {
+    app.press("j")
+    assert.deepEqual(highlightedRows(app), ["Phase Running"], "j doesn't move it")
+    for (const key of ["down", "down", "down", "down"]) {
       app.press(key)
     }
     const workshops = highlightedRows(app)
@@ -340,7 +344,7 @@ describe("the details pane", () => {
 
   test("keeps the highlighted field in view, and starts at the first field of each node", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 20 })
-    app.press("j")
+    app.press("down")
     app.press("tab")
     const shown = () => pane(app).filter((row) => row !== "")
     assert.equal(shown()[1], "Phase Running")
@@ -353,7 +357,7 @@ describe("the details pane", () => {
 
     app.press("end")
     app.press("shift+tab")
-    app.press("j")
+    app.press("down")
     app.press("tab")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
     assert.deepEqual(highlightedRows(app), ["Phase Running"])
@@ -363,7 +367,7 @@ describe("the details pane", () => {
     const { app, scenario } = await open("session-lifecycle")
     const sessions = scenario.documents.filter((document) => document.watch === "watch.workshopsessions")
     scenario.releaseThrough((document) => document === sessions[0])
-    for (const key of ["j", "j", "j", "j", "j", "j", "l", "l", "tab", "end", "k"]) {
+    for (const key of ["down", "down", "down", "down", "down", "down", "enter", "down", "tab", "end", "up"]) {
       app.press(key)
     }
     assert.deepEqual(highlightedRows(app), ["Allocation none"])
@@ -373,14 +377,14 @@ describe("the details pane", () => {
 
   test("scrolls with the wheel, leaving the highlight where it is", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 20 })
-    app.press("j")
+    app.press("down")
     app.press("tab")
     const at = app.find("Phase")
     assert.ok(at)
     app.wheel(at.x + 4, at.y, "down")
     assert.ok(!pane(app).includes("Phase Running"), "the Status scrolled down")
     assert.deepEqual(highlightedRows(app), [], "the highlighted field is out of view")
-    app.press("j")
+    app.press("down")
     assert.deepEqual(highlightedRows(app), ["Message –"], "a move brings it back into view")
   })
 
@@ -389,8 +393,8 @@ describe("the details pane", () => {
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
     const rows = [
-      "up, k previous field",
-      "down, j next field",
+      "up previous field",
+      "down next field",
       "home first field",
       "end last field",
       "tab next pane",
@@ -417,8 +421,8 @@ describe("the details pane", () => {
         status: { educates: { ...recorded.object.status?.educates, phase: "Failed", message } },
       },
     })
-    app.press("j")
-    app.press("j")
+    app.press("down")
+    app.press("down")
     assert.equal(title(app), "WorkshopEnvironment solo-io-w01")
     // The pane is 60 columns: 55 inside its border, its padding and the scroll bar's column, and
     // 44 beside the labels' 11.
