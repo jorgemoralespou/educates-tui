@@ -80,6 +80,9 @@ type StreamMode = "shown" | "hidden" | "maximized"
 const NOTHING_TO_COPY = "Nothing to copy here."
 const NO_URL = "There is no URL to open here."
 
+/** How long the help line shows what a copy or an open said, in milliseconds. */
+const MESSAGE_MS = 3000
+
 /** The moves of the details pane's highlighted field, by the action of the keys that stand for them. */
 const FIELD_MOVES = new Map<string, FieldMove>([
   ["previous-field", "previous"],
@@ -360,9 +363,21 @@ export function createViewer(options: ViewerOptions): AppOptions {
   let reads = 0
   /** The redraw due at the next whole second while an age is shown, so that it moves on. */
   let ageTick: ReturnType<typeof setTimeout> | undefined
-  /** What the last copy or open said, which the help line shows in place of the keys until the next key the app takes. */
+  /**
+   * What the last copy or open said, which the help line shows in place of the keys for
+   * `MESSAGE_MS`, or until the next key the app takes, whichever comes first.
+   */
   let message = ""
+  /** The redraw that clears the message once its time is up, while one is shown. */
+  let messageTimer: ReturnType<typeof setTimeout> | undefined
   options.store.listen(() => options.redraw())
+
+  /** Takes the message off the help line, and the timer that would have. */
+  function clearMessage() {
+    message = ""
+    clearTimeout(messageTimer)
+    messageTimer = undefined
+  }
 
   /** The id of the node the details pane shows: the strip's, or the one selected in the tree. */
   function selectedNode() {
@@ -379,15 +394,22 @@ export function createViewer(options: ViewerOptions): AppOptions {
       .catch(() => "Couldn't start the command.")
       .then((said) => {
         if (views.actions === started) {
-          message = said
+          say(said)
           options.redraw()
         }
       })
   }
 
-  /** Says `said` in the help line. */
+  /** Says `said` in the help line for `MESSAGE_MS`, starting the time over for each new message. */
   function say(said: string) {
+    clearMessage()
     message = said
+    messageTimer = setTimeout(() => {
+      clearMessage()
+      options.redraw()
+    }, MESSAGE_MS)
+    // It keeps nothing running on its own: the app's input does that.
+    messageTimer.unref()
   }
 
   /** The URL of the node `id` names: a portal's or a session's, or a workshop's `spec.url`. */
@@ -550,6 +572,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       // A watch waiting to try again would start once more after the runner stopped it.
       views.pods.end()
       clearTimeout(ageTick)
+      clearMessage()
       options.sources?.stop()
       options.runner.stopAll()
       options.quit()
@@ -769,7 +792,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   return {
     view,
     keys: (key) => {
-      message = ""
+      clearMessage()
       return act(keymap.handle(key, activeScopes()))
     },
     // The terminal's own palette, through the default theme.
