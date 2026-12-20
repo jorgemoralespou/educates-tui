@@ -36,9 +36,11 @@ Each scenario directory holds:
 
 The script refuses any command but `kubectl get` and `kubectl config` reads,
 and any that names Secrets. It replaces the values of `password`, `token`
-and client-secret keys with `REDACTED`, in plain JSON and inside escaped
-JSON annotations, since WorkshopSessions and WorkshopEnvironments carry
-generated credentials in their specs.
+and client-secret keys with `REDACTED`, and the value of any env entry
+whose name contains SECRET, PASSWORD or TOKEN, in plain JSON and inside
+escaped JSON annotations, since WorkshopSessions and WorkshopEnvironments
+carry generated credentials in their specs and pods carry them in their
+env.
 
 ## Recording a scenario
 

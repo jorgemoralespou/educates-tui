@@ -2,7 +2,8 @@
 /**
  * Records kubectl output from a live cluster as test fixtures, for the fake process runner to
  * replay. It runs only `kubectl get` and `kubectl config` reads, refuses any command that names
- * Secrets, and redacts the values of password, token and client-secret keys.
+ * Secrets, and redacts the values of password, token and client-secret keys and of env entries
+ * whose name contains SECRET, PASSWORD or TOKEN.
  *
  * A capture lists every resource, watches them until Ctrl-C, SIGTERM or the duration ends, then
  * lists them again. It writes, under test/fixtures/<scenario>/:
@@ -29,6 +30,7 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { RESOURCES, WARNING_EVENTS } from "../src/sources/sources.ts"
+import { redact } from "./redact.ts"
 
 /** The Educates resources the app watches, named fully qualified. */
 const EDUCATES_RESOURCES = RESOURCES.map(({ resource }) => resource)
@@ -149,15 +151,6 @@ function documentCounter() {
     }
     return count
   }
-}
-
-const SECRET_KEYS = "password|token|client[-_]?secret|clientSecret"
-
-/** Replaces the values of secret-looking keys, plain and inside escaped JSON strings. */
-function redact(text: string): string {
-  const plain = new RegExp(`("(?:${SECRET_KEYS})"\\s*:\\s*)"(?:[^"\\\\]|\\\\.)*"`, "gi")
-  const escaped = new RegExp(`(\\\\"(?:${SECRET_KEYS})\\\\"\\s*:\\s*)\\\\"(?:(?!\\\\").)*\\\\"`, "gi")
-  return text.replace(plain, '$1"REDACTED"').replace(escaped, '$1\\"REDACTED\\"')
 }
 
 function main() {
