@@ -13,6 +13,7 @@
     "test": "node --test",
     "typecheck": "tsc --noEmit",
     "build": "tui build",
+    "install-binary": "npm run build && mkdir -p \"$HOME/.local/bin\" && install -m 0755 app \"$HOME/.local/bin/educates-tui\"",
     "check": "tui check",
     "start": "tui run",
     "capture-fixtures": "node scripts/capture-fixtures.ts"
