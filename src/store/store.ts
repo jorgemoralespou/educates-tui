@@ -563,11 +563,12 @@ export function createStore(launched = ""): Store {
   }
 
   /**
-   * Puts an object in the store, and says how that changed it, or null when it didn't. A portal's
-   * inline credentials are masked first: the store never holds them.
+   * Puts an object in the store, and says how that changed it, or null when it didn't. The
+   * secrets an object holds inline, such as a portal's credentials or a session's passwords, are
+   * masked first: the store never holds them.
    */
   function put(kind: EducatesKind, given: KubeObject): Applied | null {
-    const object = kind === "TrainingPortal" ? withoutInlineSecrets(given) : given
+    const object = withoutInlineSecrets(kind, given)
     const objects = heldOf(kind)
     const name = nameOf(object)
     const before = objects.get(name)
