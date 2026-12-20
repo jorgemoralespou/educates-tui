@@ -1,5 +1,4 @@
 import { type ProcessRunner, runToEnd } from "../runner/process-runner.ts"
-import type { EducatesKind } from "../sources/kube.ts"
 import { RESOURCES } from "../sources/sources.ts"
 import { type Revealed, secretsAt } from "../store/inline-secrets.ts"
 
@@ -41,7 +40,7 @@ export interface LocalActions {
    * `paths`, which `x` reveals, keeping nothing else of it; null when it can't be read or holds
    * none of them.
    */
-  readSecrets(kind: EducatesKind, name: string, paths: readonly (readonly string[])[]): Promise<Revealed[] | null>
+  readSecrets(kind: string, name: string, paths: readonly (readonly string[])[]): Promise<Revealed[] | null>
 }
 
 /** The part of a Secret the copy reads. */
@@ -124,7 +123,7 @@ export function createLocalActions(options: LocalActionsOptions): LocalActions {
    * The object of `kind` named `name` as kubectl prints it now, or null when it can't be read.
    * Why is never said: kubectl's output, and an error made from it, may hold its secrets.
    */
-  async function readObject(kind: EducatesKind, name: string): Promise<unknown> {
+  async function readObject(kind: string, name: string): Promise<unknown> {
     const resource = RESOURCES.find((candidate) => candidate.kind === kind)?.resource
     if (resource === undefined) {
       return null

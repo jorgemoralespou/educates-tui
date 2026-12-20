@@ -20,7 +20,6 @@ import { createLocalActions } from "../actions/local-actions.ts"
 import { listContexts } from "../launch.ts"
 import type { ProcessRunner } from "../runner/process-runner.ts"
 import type { Sources } from "../sources/sources.ts"
-import type { EducatesKind } from "../sources/kube.ts"
 import { REVEALED_SECRETS, setsSecret } from "../store/inline-secrets.ts"
 import { splitNodeId } from "../store/node-id.ts"
 import { HEALTH, type Store } from "../store/store.ts"
@@ -451,17 +450,14 @@ export function createViewer(options: ViewerOptions): AppOptions {
    * there.
    */
   function revealTarget(scope: string | undefined) {
+    // The strip's node has no kind and no object.
     const parts = splitNodeId(selectedNode())
     const object = options.store.object(selectedNode())
-    if (!parts || !object || stripSelected) {
+    if (!parts || !object || !(scope === YAML || (scope === DETAILS && parts.kind === "TrainingPortal"))) {
       return null
     }
-    const kind = parts.kind as EducatesKind
-    if (!(scope === YAML || (scope === DETAILS && kind === "TrainingPortal"))) {
-      return null
-    }
-    const paths = (REVEALED_SECRETS.get(kind) ?? []).filter((path) => setsSecret(object, path))
-    return paths.length > 0 ? { kind, name: parts.name, paths } : null
+    const paths = (REVEALED_SECRETS.get(parts.kind) ?? []).filter((path) => setsSecret(object, path))
+    return paths.length > 0 ? { kind: parts.kind, name: parts.name, paths } : null
   }
 
   /**

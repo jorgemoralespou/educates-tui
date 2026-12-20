@@ -1,4 +1,4 @@
-import type { EducatesKind, KubeObject } from "../sources/kube.ts"
+import type { KubeObject } from "../sources/kube.ts"
 
 /** What a portal's inline password or client secret shows in place of its value: the Status's mask. */
 export const SECRET_MASK = "••••••••"
@@ -79,7 +79,7 @@ function masked(value: unknown): unknown {
  * The masked secrets `x` reveals, by kind, each read from the cluster only when it is revealed:
  * a portal's event access code. The inline admin and robot credentials are never revealed.
  */
-export const REVEALED_SECRETS: ReadonlyMap<EducatesKind, readonly (readonly string[])[]> = new Map([
+export const REVEALED_SECRETS: ReadonlyMap<string, readonly (readonly string[])[]> = new Map([
   ["TrainingPortal", [ACCESS_CODE]],
 ])
 
