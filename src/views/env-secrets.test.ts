@@ -340,7 +340,7 @@ describe("a session's secret-looking env values", () => {
     noneShown(app)
     app.press("y")
     await flush()
-    assert.ok(runner.stdin.length > 0, "y copied the YAML")
+    assert.ok(runner.stdin.length > 0, "y copied the session's name")
     for (const fake of FAKES) {
       assert.ok(!runner.stdin.some((written) => written.text.includes(fake)), `a copy holds ${fake}`)
     }
