@@ -245,7 +245,7 @@ describe("the details pane", () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     const treeKeys = "↑↓ move · enter expand"
-    const detailsKeys = "↑↓ field · home/end first/last"
+    const detailsKeys = "↑↓ field · ←→ tab"
     assert.ok(help().startsWith(treeKeys), help())
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
@@ -549,7 +549,7 @@ describe("the details pane's tabs", () => {
     app.press("down")
     assert.ok(help().startsWith("↑↓ move · enter expand · ←→ tab · 1-4 tab"), help())
     app.press("tab")
-    assert.ok(help().startsWith("↑↓ field · home/end first/last · ←→ tab · 1-4 tab"), help())
+    assert.ok(help().startsWith("↑↓ field · ←→ tab · 1-4 tab"), help())
     app.press("right")
     assert.ok(help().startsWith("↑↓ move · w wrap · ←→ tab · 1-4 tab"), help())
 

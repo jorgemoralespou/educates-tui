@@ -317,13 +317,14 @@ function withEverySecret(code: string, admin: string, robot: string, client: str
 }
 
 describe("x in the help line", () => {
-  test("shows on a portal's Status and YAML while it has an access code", async () => {
-    const { app, scenario } = await open("healthy-install", { columns: 120, rows: 30 })
+  test("shows on a portal's Status and YAML while it has an access code, within 100 columns", async () => {
+    const { app, scenario } = await open("healthy-install", { columns: 100, rows: 30 })
     scenario.print("watch.trainingportals", { type: "MODIFIED", object: withAccessCode(ACCESS_CODE) })
     press(app, "down", "tab")
     assert.equal(
       helpLine(app),
-      "↑↓ field · home/end first/last · ←→ tab · 1-4 tab · o open · y copy · x reveal · c context · ? keys · q quit",
+      "↑↓ field · ←→ tab · 1-4 tab · o open · y copy · x reveal · c context · ? keys · q quit",
+      "the Status leaves Home and End to the full help",
     )
     app.press("4")
     assert.equal(

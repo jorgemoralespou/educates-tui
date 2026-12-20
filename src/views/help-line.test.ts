@@ -99,7 +99,7 @@ describe("the help line", () => {
       return [tab, line]
     })
     assert.deepEqual(Object.fromEntries(lines), {
-      Status: "↑↓ field · home/end first/last · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
+      Status: "↑↓ field · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
       Events: "↑↓ move · w wrap · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
       Pods: "↑↓ move · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
       YAML: "↑↓ scroll · w wrap · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit",
@@ -140,10 +140,10 @@ describe("the help line", () => {
     app.press("w")
     strip.push(helpLine(app))
     assert.deepEqual(workshop, [
-      "↑↓ field · home/end first/last · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
+      "↑↓ field · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
       "↑↓ scroll · w wrap · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
     ], "a workshop's")
-    // The YAML's own viewport takes Home and End too, which only the strip's line names.
+    // The Status and the YAML take Home and End too, which only the strip's line names.
     assert.deepEqual(strip, [
       "↑↓ field · home/end first/last · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",
       "↑↓ scroll · home/end top/bottom · w wrap · ←→ tab · 1/4 tab · y copy · c context · ? keys · q quit",

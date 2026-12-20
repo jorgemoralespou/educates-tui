@@ -111,6 +111,9 @@ const SCROLLS = new Map<string, number>([
   ["scroll-bottom", Infinity],
 ])
 
+/** The actions of Home and End: to the Status's first and last field, and to the YAML's top and bottom. */
+const HOME_AND_END = new Set(["first-field", "last-field", "scroll-top", "scroll-bottom"])
+
 /** The tabs Left and Right move to, by the action of the keys: the previous one or the next. */
 const TAB_STEPS = new Map<string, number>([
   ["previous-tab", -1],
@@ -836,9 +839,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
       const url = urlOf(selectedNode())
       /**
        * Whether the help line offers a key: not one for a tab or a URL the node lacks, nor Left
-       * and Right for one tab. Home and End on the YAML are named while the strip has the focus,
-       * whose YAML they act on through the app; the YAML's own viewport takes them itself, as it
-       * does the page keys, which its line leaves to the full help.
+       * and Right for one tab. Home and End are named only while the strip has the focus, whose
+       * Status and YAML they act on through the app; on a node's Status and YAML they work as
+       * well, as the page keys do in the YAML's own viewport, and their lines leave them to the
+       * full help.
        */
       const offered = (entry: KeyHelpEntry) => {
         const tab = TAB_KEYS.get(entry.action)
@@ -848,7 +852,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         if (TAB_STEPS.has(entry.action)) {
           return detailsDrawn && views.details.tabs().length > 1
         }
-        if (entry.action === "scroll-top" || entry.action === "scroll-bottom") {
+        if (HOME_AND_END.has(entry.action)) {
           return stripFocused
         }
         return entry.action !== "open" || (url !== undefined && url !== "")
