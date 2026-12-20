@@ -563,6 +563,27 @@ describe("the strip's keys", () => {
     assert.equal(app.focused(), "strip/content", "the strip keeps the focus")
   })
 
+  test("jump to the top and the bottom of the Health's YAML with Home and End", async () => {
+    const { app } = await focused("healthy-install")
+    app.press("4")
+    const top = tabRows(app)
+    // The whole YAML, on a screen tall enough for it.
+    app.resize(240, 1000)
+    const whole = tabRows(app)
+    assert.equal(whole.at(-1), "", "the tab has rows to spare below the YAML")
+    while (whole.at(-1) === "") {
+      whole.pop()
+    }
+    app.resize(240, 40)
+    assert.ok(whole.length > top.length, "the YAML is taller than the tab")
+
+    app.press("end")
+    assert.deepEqual(tabRows(app), whole.slice(-top.length), "the last rows are in view")
+    app.press("home")
+    assert.deepEqual(tabRows(app), top)
+    assert.equal(app.focused(), "strip/content", "the strip keeps the focus")
+  })
+
   test("cycle the Health's Status and YAML with Left and Right, wrapping, and Tab still moves on to the tree", async () => {
     const { app } = await focused("healthy-install")
     const open = () => (pane(app).at(2)?.startsWith("EducatesClusterConfig ") ? "Status" : tabRows(app)[0])
@@ -604,6 +625,6 @@ describe("the strip's keys", () => {
       helpLine(app),
     )
     app.press("right")
-    assert.ok(helpLine(app).startsWith("↑↓ scroll · w wrap · ←→ tab · 1/4 tab · y copy"), helpLine(app))
+    assert.ok(helpLine(app).startsWith("↑↓ scroll · home/end top/bottom · w wrap · ←→ tab · 1/4 tab · y copy"), helpLine(app))
   })
 })

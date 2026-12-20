@@ -159,3 +159,83 @@ describe("the viewer", () => {
     assert.equal(quits(), 1)
   })
 })
+
+type TestApp = ReturnType<typeof createTestApp>
+
+/**
+ * The full help's dialog as drawn: the rows of its border, the columns of its sides, and the
+ * rows inside them with the trailing spaces cut.
+ */
+function fullHelp(app: TestApp) {
+  const screen = app.screen()
+  const top = screen.findIndex((line) => line.includes("╭ Keys "))
+  assert.ok(top >= 0, "the full help is open")
+  const left = screen[top]?.indexOf("╭ Keys ") ?? -1
+  const right = screen[top]?.indexOf("╮", left) ?? -1
+  const bottom = screen.findIndex((line, y) => y > top && line[left] === "╰")
+  const rows = screen.slice(top + 1, bottom).map((line) => line.slice(left + 1, right).trimEnd())
+  return { top, bottom, left, right, rows }
+}
+
+/** A row of the full help without its scroll bar, its runs of spaces made one. */
+function key(row: string) {
+  return row.replace(/┃$/, "").trim().replace(/\s+/g, " ")
+}
+
+describe("the full help", () => {
+  test("fits a screen shorter than its keys, and Up and Down scroll them, with a bar showing there is more", async () => {
+    // Every key, on a screen tall enough for them.
+    const { app } = await open([], kubeconfig(), { columns: 100, rows: 60 })
+    app.press("?")
+    const every = fullHelp(app).rows.map(key)
+    app.press("escape")
+
+    app.resize(100, 30)
+    app.press("?")
+    const shown = fullHelp(app)
+    assert.equal(shown.top, 0)
+    assert.equal(shown.bottom, 29, "the dialog is as tall as the screen")
+    assert.deepEqual(shown.rows.map(key), every.slice(0, 28))
+    assert.ok(shown.rows.some((row) => row.endsWith("┃")), "a scroll bar shows there is more")
+
+    app.press("down")
+    assert.deepEqual(fullHelp(app).rows.map(key), every.slice(1, 29), "Down scrolls a row")
+    app.press("up")
+    assert.deepEqual(fullHelp(app).rows.map(key), every.slice(0, 28), "Up scrolls back")
+
+    for (let presses = 1; presses <= every.length - 28; presses++) {
+      app.press("down")
+      assert.deepEqual(fullHelp(app).rows.map(key), every.slice(presses, presses + 28), `Down ${presses} times`)
+    }
+    assert.equal(fullHelp(app).rows.map(key).at(-1), every.at(-1), "Down reaches the last key")
+    app.press("down")
+    assert.deepEqual(fullHelp(app).rows.map(key), every.slice(-28), "the last key stays at the bottom")
+  })
+
+  test("is drawn whole and centred, without a scroll bar, on a screen tall enough for its keys", async () => {
+    const { app } = await open([], kubeconfig(), { columns: 100, rows: 50 })
+    app.press("?")
+    const shown = fullHelp(app)
+    // 43 keys, between the border's rows, in a dialog 67 columns wide.
+    assert.deepEqual(
+      { top: shown.top, bottom: shown.bottom, left: shown.left, right: shown.right, rows: shown.rows.length },
+      { top: 2, bottom: 46, left: 16, right: 82, rows: 43 },
+    )
+    assert.equal(shown.rows[0], " ?          help")
+    assert.equal(shown.rows.at(-1), " escape     close")
+    assert.ok(!shown.rows.some((row) => row.endsWith("┃")), "no scroll bar")
+  })
+
+  for (const close of ["escape", "?"]) {
+    test(`closes on ${close} once scrolled, and opens again at its first key`, async () => {
+      const { app, quits } = await open([])
+      app.press("?")
+      app.press("down")
+      app.press(close)
+      assert.equal(app.find("Keys"), null)
+      app.press("?")
+      assert.equal(key(fullHelp(app).rows[0] ?? ""), "? help")
+      assert.equal(quits(), 0)
+    })
+  }
+})

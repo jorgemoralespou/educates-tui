@@ -10,6 +10,7 @@ import {
   type Key,
   type KeyHelpEntry,
   Listbox,
+  ScrollArea,
   split,
   text,
   truncate,
@@ -83,6 +84,9 @@ type StreamMode = "shown" | "hidden" | "maximized"
 const NOTHING_TO_COPY = "Nothing to copy here."
 const NO_URL = "There is no URL to open here."
 
+/** How long the help line shows what a copy or an open said, in milliseconds. */
+const MESSAGE_MS = 3000
+
 /** The moves of the details pane's highlighted field, by the action of the keys that stand for them. */
 const FIELD_MOVES = new Map<string, FieldMove>([
   ["previous-field", "previous"],
@@ -99,10 +103,12 @@ const TAB_KEYS = new Map<string, TabName>([
   ["yaml", "yaml"],
 ])
 
-/** The rows the YAML scrolls, by the action of the keys that stand for them. */
+/** The rows the YAML scrolls, by the action of the keys that stand for them: as far as it goes to its top or bottom. */
 const SCROLLS = new Map<string, number>([
   ["scroll-up", -1],
   ["scroll-down", 1],
+  ["scroll-top", -Infinity],
+  ["scroll-bottom", Infinity],
 ])
 
 /** The tabs Left and Right move to, by the action of the keys: the previous one or the next. */
@@ -149,10 +155,12 @@ const keymap = createKeymap([
   { keys: "down", action: "next-event", description: "next event", scope: EVENTS },
   { keys: "up", action: "previous-pod", description: "previous pod", scope: PODS },
   { keys: "down", action: "next-pod", description: "next pod", scope: PODS },
-  // The YAML's viewport scrolls with the arrows itself while it has the focus; while the strip
-  // has it, the app scrolls the YAML with them.
+  // The YAML's viewport scrolls with the arrows, Home and End itself while it has the focus; while
+  // the strip has it, the app scrolls the YAML with them.
   { keys: "up", action: "scroll-up", description: "scroll up", scope: YAML },
   { keys: "down", action: "scroll-down", description: "scroll down", scope: YAML },
+  { keys: "home", action: "scroll-top", description: "scroll to the top", scope: YAML },
+  { keys: "end", action: "scroll-bottom", description: "scroll to the bottom", scope: YAML },
   { keys: "up", action: "stream-up", description: "scroll up", scope: STREAM },
   { keys: "down", action: "stream-down", description: "scroll down", scope: STREAM },
   // The explorer leaves Left and Right to the app, and the strip, the Status, the tables and the
@@ -206,6 +214,7 @@ const HELP_LINE: readonly LineEntry[] = [
   { actions: ["scroll-up", "scroll-down"], words: "scroll" },
   { actions: ["stream-up", "stream-down"], words: "scroll" },
   { actions: ["scroll-left", "scroll-right"], words: "scroll" },
+  { actions: ["scroll-top", "scroll-bottom"], words: "top/bottom" },
   { actions: ["wrap"], words: "wrap" },
   { actions: ["filter-stream"], words: "filter", only: "stream" },
   { actions: ["follow"], words: "follow", only: "stream" },
@@ -315,10 +324,7 @@ function helpRows(entries: readonly KeyHelpEntry[]) {
   const width = Math.max(...keys.map((label) => widthOf(label)))
   return entries.map((entry, at) => {
     const label = keys[at] ?? ""
-    return {
-      value: entry.action,
-      label: `${label}${" ".repeat(width - widthOf(label))}  ${entry.description}`,
-    }
+    return `${label}${" ".repeat(width - widthOf(label))}  ${entry.description}`
   })
 }
 
@@ -365,9 +371,21 @@ export function createViewer(options: ViewerOptions): AppOptions {
   let reads = 0
   /** The redraw due at the next whole second while an age is shown, so that it moves on. */
   let ageTick: ReturnType<typeof setTimeout> | undefined
-  /** What the last copy or open said, which the help line shows in place of the keys until the next key the app takes. */
+  /**
+   * What the last copy or open said, which the help line shows in place of the keys for
+   * `MESSAGE_MS`, or until the next key the app takes, whichever comes first.
+   */
   let message = ""
+  /** The redraw that clears the message once its time is up, while one is shown. */
+  let messageTimer: ReturnType<typeof setTimeout> | undefined
   options.store.listen(() => options.redraw())
+
+  /** Takes the message off the help line, and the timer that would have. */
+  function clearMessage() {
+    message = ""
+    clearTimeout(messageTimer)
+    messageTimer = undefined
+  }
 
   /** The id of the node the details pane shows: the strip's, or the one selected in the tree. */
   function selectedNode() {
@@ -384,15 +402,22 @@ export function createViewer(options: ViewerOptions): AppOptions {
       .catch(() => "Couldn't start the command.")
       .then((said) => {
         if (views.actions === started) {
-          message = said
+          say(said)
           options.redraw()
         }
       })
   }
 
-  /** Says `said` in the help line. */
+  /** Says `said` in the help line for `MESSAGE_MS`, starting the time over for each new message. */
   function say(said: string) {
+    clearMessage()
     message = said
+    messageTimer = setTimeout(() => {
+      clearMessage()
+      options.redraw()
+    }, MESSAGE_MS)
+    // It keeps nothing running on its own: the app's input does that.
+    messageTimer.unref()
   }
 
   /** The URL of the node `id` names: a portal's or a session's, or a workshop's `spec.url`. */
@@ -606,6 +631,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       // A watch waiting to try again would start once more after the runner stopped it.
       views.pods.end()
       clearTimeout(ageTick)
+      clearMessage()
       options.sources?.stop()
       options.runner.stopAll()
       options.quit()
@@ -663,8 +689,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     const rows = helpRows(
       keymap.help([DIALOG, PICKER, TREE, DETAILS, EVENTS, PODS, YAML, TABS, WRAP, SIDEWAYS, REVEAL, STREAM, FILTER]),
     )
-    // The border, the dialog's padding and the list's marker take eight columns around a row.
-    const width = Math.max(...rows.map((row) => widthOf(row.label))) + 8
+    // Around a row, the border and a column of padding on each side take four columns, the
+    // scroll bar one, and three more leave a gap before it.
+    const width = Math.max(...rows.map((row) => widthOf(row))) + 8
+    // `center` clips the dialog to the screen: on one too short for every key, it is as tall as the screen.
     Dialog.Root(
       frame,
       {
@@ -677,8 +705,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
       },
       (root) =>
         Dialog.Content(root, center(frame.rect, Math.min(width, frame.rect.columns - 2), rows.length + 2), (content) =>
-          Listbox.Root(frame, { id: "help-keys", label: "Keys", items: rows }, (list) =>
-            Listbox.Content(list, content.rect),
+          // Up and Down scroll the keys when the screen is too short for them, and the scroll
+          // bar shows there is more; the dialog takes the focus to its viewport as it opens.
+          ScrollArea.Root(frame, { id: "help-keys", label: "Keys", lines: rows }, (area) =>
+            ScrollArea.Viewport(area, { ...content.rect, x: content.rect.x + 1, columns: Math.max(0, content.rect.columns - 2) }),
           ),
         ),
     )
@@ -804,7 +834,12 @@ export function createViewer(options: ViewerOptions): AppOptions {
     } else {
       const scope = focusedScope()
       const url = urlOf(selectedNode())
-      /** Whether the help line offers a key: not one for a tab or a URL the node lacks, nor Left and Right for one tab. */
+      /**
+       * Whether the help line offers a key: not one for a tab or a URL the node lacks, nor Left
+       * and Right for one tab. Home and End on the YAML are named while the strip has the focus,
+       * whose YAML they act on through the app; the YAML's own viewport takes them itself, as it
+       * does the page keys, which its line leaves to the full help.
+       */
       const offered = (entry: KeyHelpEntry) => {
         const tab = TAB_KEYS.get(entry.action)
         if (tab) {
@@ -812,6 +847,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
         }
         if (TAB_STEPS.has(entry.action)) {
           return detailsDrawn && views.details.tabs().length > 1
+        }
+        if (entry.action === "scroll-top" || entry.action === "scroll-bottom") {
+          return stripFocused
         }
         return entry.action !== "open" || (url !== undefined && url !== "")
       }
@@ -828,7 +866,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
   return {
     view,
     keys: (key) => {
-      message = ""
+      clearMessage()
       return act(keymap.handle(key, activeScopes()))
     },
     // The terminal's own palette, through the default theme.

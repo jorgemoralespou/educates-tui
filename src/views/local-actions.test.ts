@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { describe, test } from "node:test"
+import { afterEach, describe, mock, test } from "node:test"
 import { createTestApp } from "tui"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
 import { flush, playScenario, type Scenario, type WatchDocument } from "../runner/scenario.ts"
@@ -18,6 +18,7 @@ async function open(name: string, platform: string, size = SIZE) {
   const scenario = playScenario(runner, name)
   const store = createStore()
   let app: TestApp | undefined
+  let redraws = 0
   const viewer = createViewer({
     runner,
     context: scenario.context,
@@ -26,6 +27,7 @@ async function open(name: string, platform: string, size = SIZE) {
     quit: () => {},
     // runApp paints a redraw on the next turn, before the next key; the test app paints on a read.
     redraw: () => {
+      redraws++
       app?.frame.redraw()
       app?.settle()
     },
@@ -33,7 +35,7 @@ async function open(name: string, platform: string, size = SIZE) {
   app = createTestApp({ ...viewer, ...size })
   startSources({ runner, context: scenario.context, store })
   await flush()
-  return { app, runner, scenario, store }
+  return { app, runner, scenario, store, redraws: () => redraws }
 }
 
 /** Presses each key in turn. */
@@ -50,6 +52,8 @@ function helpLine(app: TestApp) {
 }
 
 describe("y copies", () => {
+  afterEach(() => mock.timers.reset())
+
   test("the selected node's name while the tree has the focus, with pbcopy on macOS", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
@@ -120,6 +124,61 @@ describe("y copies", () => {
     assert.equal(helpLine(app), "Copied solo-io.")
     press(app, "1")
     assert.match(helpLine(app), /^↑↓ move · enter expand · /)
+  })
+
+  test("says so in the help line for 3 seconds, which bring the keys back", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const { app, runner } = await open("healthy-install", "darwin")
+    runner.on("pbcopy").returns("")
+    press(app, "down", "y")
+    await flush()
+    assert.equal(helpLine(app), "Copied solo-io.")
+    mock.timers.tick(2999)
+    assert.equal(helpLine(app), "Copied solo-io.")
+    mock.timers.tick(1)
+    assert.match(helpLine(app), /^↑↓ move · enter expand · /)
+  })
+
+  test("and an open's message after it has 3 seconds of its own", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const { app, runner } = await open("healthy-install", "darwin")
+    runner.on("pbcopy").returns("")
+    runner.on("open https://solo-io-ui.default.educates.test").returns("")
+    press(app, "down", "y")
+    await flush()
+    mock.timers.tick(2000)
+    app.press("o")
+    await flush()
+    assert.equal(helpLine(app), "Opened https://solo-io-ui.default.educates.test.")
+    mock.timers.tick(2999)
+    assert.equal(helpLine(app), "Opened https://solo-io-ui.default.educates.test.")
+    mock.timers.tick(1)
+    assert.match(helpLine(app), /^↑↓ move · enter expand · /)
+  })
+
+  test("leaves no redraw due once a key has cleared the message", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const { app, runner, redraws } = await open("healthy-install", "darwin")
+    runner.on("pbcopy").returns("")
+    press(app, "down", "y")
+    await flush()
+    app.press("1")
+    const drawn = redraws()
+    mock.timers.tick(3000)
+    assert.equal(redraws(), drawn)
+  })
+
+  test("leaves no redraw due once the app has quit, from the full help too", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const { app, runner, redraws } = await open("healthy-install", "darwin")
+    runner.on("pbcopy").returns("")
+    // The copy is done after the full help has opened, and its message waits behind it.
+    press(app, "down", "y", "?")
+    await flush()
+    app.press("q")
+    const drawn = redraws()
+    mock.timers.tick(3000)
+    assert.equal(redraws(), drawn)
   })
 
   test("and says so when the clipboard command can't start", async () => {
