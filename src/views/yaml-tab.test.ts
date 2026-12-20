@@ -263,12 +263,9 @@ describe("the YAML tab's scrolling", () => {
     app.press("down")
     app.press("4")
     app.press("tab")
-    assert.equal(
-      help(),
-      "up scroll up · down scroll down · left previous tab · right next tab · ? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
-    )
+    assert.equal(help(), "↑↓ scroll · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit")
     app.press("1")
-    assert.ok(help().startsWith("up previous field · down next field"), help())
+    assert.ok(help().startsWith("↑↓ field · "), help())
     // Tall enough for every key.
     app.resize(260, 50)
     app.press("?")
@@ -286,7 +283,7 @@ describe("the YAML tab's scrolling", () => {
     app.press("down")
     app.press("tab")
     app.press("4")
-    assert.ok(app.screen()[29]?.trim().startsWith("up scroll up"), "the help line names the YAML's keys")
+    assert.ok(app.screen()[29]?.trim().startsWith("↑↓ scroll"), "the help line names the YAML's keys")
     app.press("down")
     assert.equal(tabRows(app)[0], "kind: TrainingPortal")
     assert.equal(app.find("Explorer")?.y, 1)

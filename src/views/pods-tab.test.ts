@@ -356,11 +356,10 @@ describe("the Pods tab", () => {
       const x = detailsColumn(app) + 2
       return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
     }
-    assert.ok(help().startsWith("up move up"), help())
+    assert.ok(help().startsWith("↑↓ move · enter expand"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("up previous pod · down next pod · left previous tab · right next tab · ? help"), help())
-    assert.ok(help().endsWith("1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
+    assert.equal(help(), "↑↓ move · ←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit")
     assert.deepEqual(highlighted(), ["training-portal-997bdb7b4-cwnl7 Running 1/1 0 2d"])
     app.press("down")
     assert.match(highlighted()[0] ?? "", /^training-portal-997bdb7b4-zx8wq /)
@@ -376,7 +375,7 @@ describe("the Pods tab", () => {
     assert.equal(title(app), "TrainingPortal solo-io", "the keys leave the tree where it is")
 
     app.press("shift+tab")
-    assert.ok(help().startsWith("up move up"), help())
+    assert.ok(help().startsWith("↑↓ move · enter expand"), help())
   })
 
   test("lists 3 and its keys in the full help", async () => {

@@ -119,7 +119,7 @@ describe("y copies", () => {
     await flush()
     assert.equal(helpLine(app), "Copied solo-io.")
     press(app, "1")
-    assert.match(helpLine(app), /^up move up · down move down · /)
+    assert.match(helpLine(app), /^↑↓ move · enter expand · /)
   })
 
   test("and says so when the clipboard command can't start", async () => {

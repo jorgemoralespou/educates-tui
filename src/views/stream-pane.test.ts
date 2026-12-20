@@ -221,7 +221,7 @@ describe("the stream pane", () => {
     assert.equal(app.focused(), "stream/viewport")
     app.press("a")
     assert.equal(app.focused(), "tree/content")
-    assert.match(app.screen()[29] ?? "", /^ up move up · down move down · /)
+    assert.match(app.screen()[29] ?? "", /^ ↑↓ move · enter expand · /)
   })
 
   test("m maximizes the pane over the explorer with the focus, and restores it", async () => {
@@ -232,7 +232,7 @@ describe("the stream pane", () => {
     assert.equal(app.find("Explorer"), null)
     assert.equal(app.find("Activity")?.y, 1)
     assert.equal(app.focused(), "stream/viewport")
-    assert.match(app.screen()[29] ?? "", /^ up scroll up · down scroll down · /, "the help line names the stream's keys")
+    assert.match(app.screen()[29] ?? "", /^ ↑↓ scroll · \/ filter · /, "the help line names the stream's keys")
     assert.equal(stream(app).length, 26)
     assert.deepEqual(stream(app).slice(0, 2), [
       "16:56:25  Context kind-educates  1 portal · 11 environments · 0 sessions · 11 workshops",

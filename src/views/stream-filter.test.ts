@@ -291,7 +291,7 @@ describe("the stream's filter", () => {
     app.press("/")
     assert.equal(helpLine(app), "enter keep filter · escape clear filter")
     app.press("enter")
-    assert.match(helpLine(app), /^up move up · /)
+    assert.match(helpLine(app), /^↑↓ move · enter expand · /)
   })
 })
 
@@ -310,7 +310,10 @@ describe("the stream's filter and follow keys", () => {
 
   test("are listed in the help line and, with the filter's own keys, in the full help", async () => {
     const { app } = await open({ columns: 300, rows: 50 })
-    assert.match(helpLine(app), / · a hide stream · m maximize stream · \/ filter stream · f follow node$/)
+    assert.ok(!helpLine(app).includes("filter"), `the tree has the focus: ${helpLine(app)}`)
+    app.press("tab")
+    app.press("tab")
+    assert.match(helpLine(app), /^↑↓ scroll · \/ filter · f follow · m maximize · a hide · /)
     app.press("?")
     const lines = app.screen().map((line) => line.replace(/\s+/g, " "))
     for (const row of ["/ filter stream", "f follow node", "enter keep filter", "escape clear filter"]) {

@@ -243,15 +243,15 @@ describe("the details pane", () => {
   test("Tab moves the focus between the tree and the details pane, and the help line names its keys", async () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
-    const treeKeys = "up move up · down move down · enter expand or collapse"
-    const detailsKeys = "up previous field · down next field · home first field · end last field"
+    const treeKeys = "↑↓ move · enter expand"
+    const detailsKeys = "↑↓ field · home/end first/last"
     assert.ok(help().startsWith(treeKeys), help())
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
 
     app.press("tab")
     assert.ok(help().startsWith(detailsKeys), help())
-    assert.ok(help().endsWith("? help · q quit · tab next pane · 1-4 tabs · c switch context · o open URL · y copy · a hide stream · m maximize stream · / filter stream · f follow node"), help())
+    assert.ok(help().endsWith("←→ tab · 1-4 tab · o open · y copy · c context · ? keys · q quit"), help())
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io", "down moves in the details pane, not in the tree")
 
@@ -269,18 +269,19 @@ describe("the details pane", () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     const keys = new Map([
-      ["1", "up previous field"],
-      ["2", "up previous event"],
-      ["3", "up previous pod"],
-      ["4", "up scroll up"],
+      ["1", "↑↓ field"],
+      ["2", "↑↓ move · ←→ tab"],
+      ["3", "↑↓ move · ←→ tab"],
+      ["4", "↑↓ scroll"],
     ])
     app.press("down")
     app.press("2")
-    assert.ok(help().startsWith("up move up"), `2 leaves the focus in the tree: ${help()}`)
+    assert.ok(help().startsWith("↑↓ move · enter expand"), `2 leaves the focus in the tree: ${help()}`)
     app.press("1")
     app.press("tab")
     for (const key of ["2", "3", "4", "1", "3", "2", "4", "3", "1"]) {
       app.press(key)
+      assert.ok(openTab(app).startsWith(key), `${key} opens its tab: ${openTab(app)}`)
       assert.ok(help().startsWith(keys.get(key) ?? ""), `after ${key}: ${help()}`)
     }
     app.press("down")
@@ -291,20 +292,20 @@ describe("the details pane", () => {
     const { app } = await open("healthy-install", { columns: 290, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
     /** The tab keys and the open key the help line offers. */
-    const offered = () => help().match(/\b[1-4]\S* (\/ [1-4] )?tabs?\b|\b[1-4] \w+ tab\b|\bo open URL\b/g) ?? []
+    const offered = () => help().split(" · ").filter((entry) => /^([1-4]|o )/.test(entry))
     assert.deepEqual(offered(), [], "the Portals root, which has only the Status")
     app.press("down")
-    assert.deepEqual(offered(), ["1-4 tabs", "o open URL"], "a portal")
+    assert.deepEqual(offered(), ["1-4 tab", "o open"], "a portal")
     app.press("down")
-    assert.deepEqual(offered(), ["1-4 tabs"], "an environment")
+    assert.deepEqual(offered(), ["1-4 tab"], "an environment")
     // The Workshops root, then its first workshop.
     app.press("end")
     assert.deepEqual(offered(), [], "the Workshops root")
     app.press("enter")
     app.press("down")
-    assert.deepEqual(offered(), ["1 / 4 tabs"], "a workshop, which the recording gives no URL")
+    assert.deepEqual(offered(), ["1/4 tab"], "a workshop, which the recording gives no URL")
     app.press("shift+tab")
-    assert.deepEqual(offered(), ["1 / 4 tabs"], "the strip")
+    assert.deepEqual(offered(), ["1/4 tab"], "the strip")
   })
 
   test("highlights one field at a time while it has the focus, moving with the arrows only", async () => {
@@ -509,14 +510,14 @@ describe("the details pane's tabs", () => {
     app.press("down")
     app.press("tab")
     const expected = [
-      ["2 Events", "up previous event"],
-      ["3 Pods", "up previous pod"],
-      ["4 YAML", "up scroll up"],
-      ["1 Status", "up previous field"],
-      ["4 YAML", "up scroll up"],
-      ["3 Pods", "up previous pod"],
-      ["2 Events", "up previous event"],
-      ["1 Status", "up previous field"],
+      ["2 Events", "↑↓ move · ←→ tab"],
+      ["3 Pods", "↑↓ move · ←→ tab"],
+      ["4 YAML", "↑↓ scroll"],
+      ["1 Status", "↑↓ field"],
+      ["4 YAML", "↑↓ scroll"],
+      ["3 Pods", "↑↓ move · ←→ tab"],
+      ["2 Events", "↑↓ move · ←→ tab"],
+      ["1 Status", "↑↓ field"],
     ]
     for (const [at, key] of ["right", "right", "right", "right", "left", "left", "left", "left"].entries()) {
       app.press(key)
@@ -543,16 +544,13 @@ describe("the details pane's tabs", () => {
   test("name Left and Right in the help line while the selected node has tabs to cycle, and in the full help", async () => {
     const { app } = await open("healthy-install", { columns: 300, rows: 30 })
     const help = () => app.screen()[29]?.trim() ?? ""
-    assert.ok(!help().includes("previous tab"), `the Portals root has only its Status: ${help()}`)
+    assert.ok(!help().includes("←→"), `the Portals root has only its Status: ${help()}`)
     app.press("down")
-    assert.ok(help().startsWith("up move up · down move down · enter expand or collapse · left previous tab · right next tab · ? help"), help())
+    assert.ok(help().startsWith("↑↓ move · enter expand · ←→ tab · 1-4 tab"), help())
     app.press("tab")
-    assert.ok(
-      help().startsWith("up previous field · down next field · home first field · end last field · left previous tab · right next tab · ? help"),
-      help(),
-    )
+    assert.ok(help().startsWith("↑↓ field · home/end first/last · ←→ tab · 1-4 tab"), help())
     app.press("right")
-    assert.ok(help().startsWith("up previous event · down next event · left previous tab · right next tab · ? help"), help())
+    assert.ok(help().startsWith("↑↓ move · ←→ tab · 1-4 tab"), help())
 
     app.resize(300, 50)
     app.press("?")

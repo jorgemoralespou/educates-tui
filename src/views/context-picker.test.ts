@@ -189,6 +189,13 @@ describe("the context picker", () => {
     assert.equal(highlightedContext(app), "solo-01", "k doesn't move it")
   })
 
+  test("names only its own keys and quit in the help line, in short", async () => {
+    const { app } = await open({ columns: 100, rows: 30 })
+    app.press("c")
+    await flush()
+    assert.equal(app.screen().at(-1)?.trim(), "↑↓ move · enter switch to it · escape close · q quit")
+  })
+
   test("says it is reading the contexts until kubectl lists them, and why when it can't", async () => {
     const { app, runner } = await open()
     const listing = runner.on(GET_CONTEXTS).cue()

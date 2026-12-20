@@ -156,39 +156,104 @@ const keymap = createKeymap([
 ])
 
 /**
- * The help line names the focused pane's keys, then the keys that work everywhere, each action
- * by its shortest key, so `q` rather than `ctrl+c`; the full help lists them all.
+ * An entry of the help line: the actions whose keys it names as one, and what it calls them. The
+ * stream's own keys work everywhere but show only while the stream has the focus, and the keys
+ * that act on the selected node show except while the stream has it.
  */
-function helpLine(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
-  const ordered = [
-    ...entries.filter((entry) => entry.scope !== undefined),
-    ...entries.filter((entry) => entry.scope === undefined),
-  ]
-  return ordered.map((entry) => ({
-    ...entry,
-    keys: entry.keys.reduce<string[]>((shortest, key) => {
-      const [kept] = shortest
-      return kept === undefined || widthOf(key) < widthOf(kept) ? [key] : shortest
-    }, []),
-  }))
+interface LineEntry {
+  actions: readonly string[]
+  words: string
+  only?: "stream" | "node"
 }
 
 /**
- * The help line's tab keys as one entry, "1-4 tabs" for a run of them or "1 / 4 tabs", in the
- * place of the first: the tab row names the tabs. A node with one tab has none to switch to.
+ * The help line's entries, in its order: the context picker's or the filter's keys while one is
+ * open, the focused pane's, the stream's, those that act on the selected node, then `c`, `?` and
+ * `q`. Each names its actions' keys and what they do in short; the full help gives each key its
+ * own row and its whole description.
  */
-function joinTabs(entries: readonly KeyHelpEntry[]): KeyHelpEntry[] {
-  const keys = entries.filter((entry) => TAB_KEYS.has(entry.action)).map((entry) => entry.keys[0] ?? "")
-  const first = keys[0]
-  const last = keys[keys.length - 1]
-  const run = keys.every((key, at) => at === 0 || Number(key) === Number(keys[at - 1]) + 1)
-  const joined = run && keys.length > 2 ? `${first}-${last}` : keys.join(" / ")
-  const tabs: KeyHelpEntry = { action: "tabs", keys: [joined], description: "tabs" }
-  return entries.flatMap((entry) => {
-    if (!TAB_KEYS.has(entry.action)) {
-      return [entry]
+const HELP_LINE: readonly LineEntry[] = [
+  { actions: ["previous-context", "next-context"], words: "move" },
+  { actions: ["choose-context"], words: "switch to it" },
+  { actions: ["close"], words: "close" },
+  { actions: ["keep-filter"], words: "keep filter" },
+  { actions: ["clear-filter"], words: "clear filter" },
+  { actions: ["up", "down"], words: "move" },
+  { actions: ["toggle"], words: "expand" },
+  { actions: ["previous-field", "next-field"], words: "field" },
+  { actions: ["first-field", "last-field"], words: "first/last" },
+  { actions: ["previous-event", "next-event"], words: "move" },
+  { actions: ["previous-pod", "next-pod"], words: "move" },
+  { actions: ["scroll-up", "scroll-down"], words: "scroll" },
+  { actions: ["stream-up", "stream-down"], words: "scroll" },
+  { actions: ["filter-stream"], words: "filter", only: "stream" },
+  { actions: ["follow"], words: "follow", only: "stream" },
+  { actions: ["maximize-stream"], words: "maximize", only: "stream" },
+  { actions: ["hide-stream"], words: "hide", only: "stream" },
+  { actions: ["previous-tab", "next-tab"], words: "tab" },
+  { actions: [...TAB_KEYS.keys()], words: "tab", only: "node" },
+  { actions: ["open"], words: "open", only: "node" },
+  { actions: ["copy"], words: "copy", only: "node" },
+  { actions: ["contexts"], words: "context" },
+  { actions: ["help"], words: "keys" },
+  { actions: ["quit"], words: "quit" },
+]
+
+/** The arrows' glyphs, which the help line sets side by side as one key: `↑↓` for Up and Down. */
+const ARROWS = new Map([
+  ["up", "↑"],
+  ["down", "↓"],
+  ["left", "←"],
+  ["right", "→"],
+])
+
+/** A key of several, the shortest: `q` rather than `ctrl+c`. */
+function shortestKey(keys: readonly string[]) {
+  return keys.reduce<string | undefined>(
+    (kept, key) => (kept === undefined || widthOf(key) < widthOf(kept) ? key : kept),
+    undefined,
+  )
+}
+
+/**
+ * The keys of an entry's actions as one: the arrows' glyphs side by side, a run of three tab keys
+ * or more as `1-4`, and the rest between slashes, as `1/4` and `home/end`.
+ */
+function joinKeys(keys: readonly string[]) {
+  const glyphs = keys.map((key) => ARROWS.get(key) ?? "")
+  if (glyphs.every((glyph) => glyph !== "")) {
+    return glyphs.join("")
+  }
+  const run = keys.length > 2 && keys.every((key, at) => at === 0 || Number(key) === Number(keys[at - 1]) + 1)
+  return run ? `${keys[0]}-${keys[keys.length - 1]}` : keys.join("/")
+}
+
+/**
+ * The help line for the keys `active` lists, in short: the entries whose keys work, the stream's
+ * only while `stream`, the stream having the focus, and the selected node's only while it hasn't.
+ * An entry of several keys shows while two of them or more work, as the tab keys of a node with
+ * fewer than four tabs do, and one tab has none to switch to.
+ */
+function helpLine(active: readonly KeyHelpEntry[], stream: boolean): KeyHelpEntry[] {
+  const keys = new Map<string, string>()
+  for (const entry of active) {
+    const key = shortestKey(entry.keys)
+    if (key !== undefined) {
+      keys.set(entry.action, key)
     }
-    return entry.keys[0] === first && keys.length > 1 ? [tabs] : []
+  }
+  return HELP_LINE.flatMap((entry): KeyHelpEntry[] => {
+    if ((entry.only === "stream" && !stream) || (entry.only === "node" && stream)) {
+      return []
+    }
+    const working = entry.actions.flatMap((action) => {
+      const key = keys.get(action)
+      return key === undefined ? [] : [key]
+    })
+    if (working.length < Math.min(2, entry.actions.length)) {
+      return []
+    }
+    return [{ action: entry.actions.join(" "), keys: [joinKeys(working)], description: entry.words }]
   })
 }
 
@@ -608,7 +673,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (message !== "") {
       text(frame, helpRect.x, helpRect.y, truncate(message, helpRect.columns), undefined, helpRect)
     } else if (picker.open) {
-      drawHelp(frame, helpRect, helpLine(keymap.help([PICKER, DIALOG])))
+      // Of the keys that work everywhere, only quit works while the picker is open.
+      const entries = keymap.help([PICKER, DIALOG]).filter((entry) => entry.scope !== undefined || entry.action === "quit")
+      drawHelp(frame, helpRect, helpLine(entries, false))
     } else {
       const scope = focusedScope()
       const url = urlOf(selectedNode())
@@ -627,7 +694,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
       const entries = keymap
         .help(activeScopes())
         .filter((entry) => (scope === FILTER ? entry.scope === FILTER : offered(entry)))
-      drawHelp(frame, helpRect, joinTabs(helpLine(entries)))
+      drawHelp(frame, helpRect, helpLine(entries, scope === STREAM))
     }
     drawFullHelp(frame)
     drawPicker(frame)

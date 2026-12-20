@@ -586,12 +586,10 @@ describe("the strip's keys", () => {
   test("are named in the help line: the Status's, then the YAML's", async () => {
     const { app } = await focused("healthy-install")
     assert.ok(
-      helpLine(app).startsWith(
-        "up previous field · down next field · home first field · end last field · left previous tab · right next tab · ? help",
-      ),
+      helpLine(app).startsWith("↑↓ field · home/end first/last · ←→ tab · 1/4 tab · y copy"),
       helpLine(app),
     )
     app.press("right")
-    assert.ok(helpLine(app).startsWith("up scroll up · down scroll down · left previous tab · right next tab · ? help"), helpLine(app))
+    assert.ok(helpLine(app).startsWith("↑↓ scroll · ←→ tab · 1/4 tab · y copy"), helpLine(app))
   })
 })

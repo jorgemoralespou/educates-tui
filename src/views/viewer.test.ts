@@ -56,7 +56,7 @@ describe("the viewer", () => {
     assert.equal(
       app.screen()[29]?.trim(),
       // The Portals root is selected, which has only the Status and no URL.
-      "up move up · down move down · enter expand or collapse · ? help · q quit · tab next pane · c switch context · y copy · a hide stream · m maximize stream · / filter stream · f follow node",
+      "↑↓ move · enter expand · y copy · c context · ? keys · q quit",
     )
   })
 
@@ -67,7 +67,7 @@ describe("the viewer", () => {
     assert.equal(screen.length, 16)
     assert.match(screen[0] ?? "", /\bkind-educates\b/)
     assert.equal(app.find("Explorer")?.y, 1)
-    assert.match(screen[15] ?? "", /^ up move up · down move down · .*…$/)
+    assert.match(screen[15] ?? "", /^ ↑↓ move · enter expand · .*…$/)
     assert.ok(screen.every((line) => line.length <= 60))
   })
 

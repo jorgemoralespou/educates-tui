@@ -317,11 +317,10 @@ describe("the Events tab", () => {
       const x = detailsColumn(app) + 2
       return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
     }
-    assert.ok(help().startsWith("up move up"), help())
+    assert.ok(help().startsWith("↑↓ move · enter expand"), help())
 
     app.press("tab")
-    assert.ok(help().startsWith("up previous event · down next event · left previous tab · right next tab · ? help"), help())
-    assert.ok(help().includes("1-4 tabs"), help())
+    assert.ok(help().startsWith("↑↓ move · ←→ tab · 1-4 tab"), help())
     assert.match(highlighted()[0] ?? "", /^16:50:12 BackOff /)
     app.press("down")
     assert.match(highlighted()[0] ?? "", /^16:40:00 Unhealthy /)
@@ -335,7 +334,7 @@ describe("the Events tab", () => {
     assert.equal(title(app), "WorkshopEnvironment solo-io-w05", "the keys leave the tree where it is")
 
     app.press("shift+tab")
-    assert.ok(help().startsWith("up move up"), help())
+    assert.ok(help().startsWith("↑↓ move · enter expand"), help())
   })
 
   test("lists 2 and its keys in the full help", async () => {
