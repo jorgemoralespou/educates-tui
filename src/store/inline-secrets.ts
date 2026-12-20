@@ -25,27 +25,58 @@ const REQUEST_TOKEN: FieldPath = ["spec", "request", "token"]
 const CONFIG_PASSWORD: FieldPath = ["spec", "session", "config", "password"]
 
 /**
+ * Where a WorkshopSession's spec lists the env of its session, and a WorkshopEnvironment's and a
+ * Workshop's the env of their sessions.
+ */
+const SESSION_ENV: FieldPath = ["spec", "session", "env"]
+
+/** Where a WorkshopEnvironment's status lists the env of its copy of the workshop's spec. */
+const WORKSHOP_COPY_ENV: FieldPath = ["status", "educates", "workshop", "spec", "session", "env"]
+
+/** A field of an object that the store masks, and how it masks what the field holds. */
+interface Mask {
+  path: FieldPath
+  mask: (held: unknown) => unknown
+}
+
+/** The secret at `path`, masked whole. */
+function secretField(path: FieldPath): Mask {
+  return { path, mask: (held) => (isSecret(held) ? SECRET_MASK : held) }
+}
+
+/** The env list at `path`, the value of each entry whose name looks like a secret masked. */
+function envField(path: FieldPath): Mask {
+  return { path, mask: (held) => maskedEnv(held) }
+}
+
+/**
  * The secrets each kind can hold inline, which the store masks. A TrainingPortal's are its event
  * access code, and the admin and robot passwords and the robot client's secret, in its spec, as
  * the deprecated `credentials` and `clients` fields set them, and in its status, where older
  * releases reported them. A WorkshopEnvironment's are its sessions' password and its request
- * token, and a WorkshopSession's its dashboard's password and its config password.
+ * token, and a WorkshopSession's its dashboard's password and its config password. The env values
+ * whose names look like secrets are masked too, in a session's, an environment's and a
+ * Workshop's `spec.session.env` and in the copy of its workshop an environment's status holds.
  */
-const INLINE_SECRETS: ReadonlyMap<string, readonly FieldPath[]> = new Map([
+const INLINE_SECRETS: ReadonlyMap<string, readonly Mask[]> = new Map([
   [
     "TrainingPortal",
     [
-      ACCESS_CODE,
-      ["spec", "portal", "credentials", "admin", "password"],
-      ["spec", "portal", "credentials", "robot", "password"],
-      ["spec", "portal", "clients", "robot", "secret"],
-      ["status", "educates", "credentials", "admin", "password"],
-      ["status", "educates", "credentials", "robot", "password"],
-      ["status", "educates", "clients", "robot", "secret"],
+      secretField(ACCESS_CODE),
+      secretField(["spec", "portal", "credentials", "admin", "password"]),
+      secretField(["spec", "portal", "credentials", "robot", "password"]),
+      secretField(["spec", "portal", "clients", "robot", "secret"]),
+      secretField(["status", "educates", "credentials", "admin", "password"]),
+      secretField(["status", "educates", "credentials", "robot", "password"]),
+      secretField(["status", "educates", "clients", "robot", "secret"]),
     ],
   ],
-  ["WorkshopEnvironment", [SESSION_PASSWORD, REQUEST_TOKEN]],
-  ["WorkshopSession", [SESSION_PASSWORD, CONFIG_PASSWORD]],
+  [
+    "WorkshopEnvironment",
+    [secretField(SESSION_PASSWORD), secretField(REQUEST_TOKEN), envField(SESSION_ENV), envField(WORKSHOP_COPY_ENV)],
+  ],
+  ["WorkshopSession", [secretField(SESSION_PASSWORD), secretField(CONFIG_PASSWORD), envField(SESSION_ENV)]],
+  ["Workshop", [envField(SESSION_ENV)]],
 ])
 
 /**
@@ -113,12 +144,42 @@ function isSecret(value: unknown): value is string {
   return typeof value === "string" && value !== ""
 }
 
-/** `value` with every secret it holds at `paths` masked. */
-function masked(value: unknown, paths: readonly FieldPath[]): unknown {
-  return paths.reduce(
-    (object, path) => updated(object, path, (held) => (isSecret(held) ? SECRET_MASK : held)),
-    value,
-  )
+/** The words that make an env entry's name look like a secret's, in any case. */
+const SECRET_WORDS = ["SECRET", "PASSWORD", "TOKEN"]
+
+/** Whether an env entry's name looks like a secret's: it contains SECRET, PASSWORD or TOKEN, in any case. */
+function namesSecret(name: unknown): boolean {
+  const upper = typeof name === "string" ? name.toUpperCase() : ""
+  return SECRET_WORDS.some((word) => upper.includes(word))
+}
+
+/**
+ * An env list with the value of each entry whose name looks like a secret masked, or `env` itself
+ * when it masks none. An entry that names a Secret through `valueFrom` holds no value to mask.
+ */
+function maskedEnv(env: unknown): unknown {
+  if (!Array.isArray(env)) {
+    return env
+  }
+  let changed = false
+  const next = env.map((entry: unknown) => {
+    if (!isRecord(entry) || !namesSecret(entry.name) || !isSecret(entry.value)) {
+      return entry
+    }
+    changed = true
+    // Copied field by field, as `updated` copies a record.
+    const copy: Record<string, unknown> = {}
+    for (const [field, kept] of Object.entries(entry)) {
+      copy[field] = field === "value" ? SECRET_MASK : kept
+    }
+    return copy
+  })
+  return changed ? next : env
+}
+
+/** `value` with every field `masks` names masked. */
+function masked(value: unknown, masks: readonly Mask[]): unknown {
+  return masks.reduce((object, field) => updated(object, field.path, field.mask), value)
 }
 
 /** Whether two paths name the same field. */
@@ -161,11 +222,11 @@ export function secretNames(paths: readonly FieldPath[]): string {
 }
 
 /**
- * An annotation's text with the secrets at `paths` of the object it holds as JSON masked, as
+ * An annotation's text with the fields `masks` names of the object it holds as JSON masked, as
  * `kubectl.kubernetes.io/last-applied-configuration` and `kopf.zalando.org/last-handled-configuration`
  * hold the object's spec, or the text itself when it holds none.
  */
-function maskedAnnotation(text: unknown, paths: readonly FieldPath[]): unknown {
+function maskedAnnotation(text: unknown, masks: readonly Mask[]): unknown {
   if (typeof text !== "string") {
     return text
   }
@@ -175,7 +236,7 @@ function maskedAnnotation(text: unknown, paths: readonly FieldPath[]): unknown {
   } catch {
     return text
   }
-  const next = masked(parsed, paths)
+  const next = masked(parsed, masks)
   return next === parsed ? text : `${JSON.stringify(next)}${text.endsWith("\n") ? "\n" : ""}`
 }
 
@@ -184,15 +245,15 @@ function maskedAnnotation(text: unknown, paths: readonly FieldPath[]): unknown {
  * annotations that repeat its spec: what the store keeps of it, so no view can show them.
  */
 export function withoutInlineSecrets(kind: string, given: KubeObject): KubeObject {
-  const paths = INLINE_SECRETS.get(kind)
-  if (paths === undefined) {
+  const masks = INLINE_SECRETS.get(kind)
+  if (masks === undefined) {
     return given
   }
-  let object = masked(given, paths)
+  let object = masked(given, masks)
   const metadata = isRecord(object) ? object.metadata : undefined
   const annotations = isRecord(metadata) && isRecord(metadata.annotations) ? metadata.annotations : {}
   for (const key of Object.keys(annotations)) {
-    object = updated(object, ["metadata", "annotations", key], (text) => maskedAnnotation(text, paths))
+    object = updated(object, ["metadata", "annotations", key], (text) => maskedAnnotation(text, masks))
   }
   return object === given ? given : (object as KubeObject)
 }

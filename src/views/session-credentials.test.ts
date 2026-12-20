@@ -116,12 +116,24 @@ function recordedSession(scenario: Scenario): RecordedObject {
   return added.value.object
 }
 
-/** The recorded session with `password` for its dashboard and `config` for its config. */
-function sessionWith(scenario: Scenario, password: string, config: string): RecordedObject {
+/**
+ * The recorded session with `password` for its dashboard and `config` for its config, and, when
+ * given, `clientSecret` as the value of its env's PORTAL_CLIENT_SECRET, which the capture
+ * recorded as REDACTED.
+ */
+function sessionWith(scenario: Scenario, password: string, config: string, clientSecret?: string): RecordedObject {
   const recorded = recordedSession(scenario)
   const session = recorded.spec?.session as Record<string, unknown>
   const configured = { ...(session.config as Record<string, unknown>), password: config }
-  return withSpec(recorded, { session: { ...session, password, config: configured } })
+  const env = (session.env as { name: string; value?: string }[]).map((entry) =>
+    clientSecret !== undefined && entry.name === "PORTAL_CLIENT_SECRET" ? { ...entry, value: clientSecret } : entry,
+  )
+  return withSpec(recorded, { session: { ...session, password, config: configured, env } })
+}
+
+/** The recorded session as the store holds it: its passwords and its portal client's secret masked. */
+function maskedSession(scenario: Scenario): RecordedObject {
+  return sessionWith(scenario, MASK, MASK, MASK)
 }
 
 /** A recorded object as the YAML tab shows it: without its managed fields. */
@@ -176,7 +188,7 @@ describe("a session's passwords", () => {
     for (const secret of [SESSION_PASSWORD, CONFIG_PASSWORD]) {
       assert.ok(!screen.includes(secret), `the screen shows ${secret}`)
     }
-    assert.deepEqual(shownObject(app), withoutManagedFields(sessionWith(scenario, MASK, MASK)))
+    assert.deepEqual(shownObject(app), withoutManagedFields(maskedSession(scenario)))
   })
 
   test("never reach the store", async () => {
@@ -257,7 +269,7 @@ describe("x in a session's YAML", () => {
     runner.on(sessionRead(scenario)).returns(JSON.stringify(sessionWith(scenario, SESSION_PASSWORD, CONFIG_PASSWORD)))
     app.press("x")
     await flush()
-    const masked = withoutManagedFields(sessionWith(scenario, MASK, MASK))
+    const masked = withoutManagedFields(maskedSession(scenario))
     const session = masked.spec?.session as Record<string, unknown>
     const revealed = { ...masked, spec: { ...masked.spec, session: { ...session, password: SESSION_PASSWORD } } }
     assert.deepEqual(shownObject(app), revealed)

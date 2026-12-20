@@ -167,7 +167,7 @@ describe("the YAML tab", () => {
     assert.deepEqual(load(tabRows(app).join("\n")), expected)
   })
 
-  test("shows a session whole, without the managed fields its watch event carries, its password masked", async () => {
+  test("shows a session whole, without the managed fields its watch event carries, its password and its portal client's secret masked", async () => {
     const { app, scenario } = await open("session-lifecycle", WHOLE)
     const added = scenario.documents.find((document) => document.watch === "watch.workshopsessions")
     assert.ok(added)
@@ -179,8 +179,13 @@ describe("the YAML tab", () => {
     }
     const rows = tabRows(app)
     assert.ok(!rows.some((row) => row.includes("managedFields") || row.includes("f:metadata")), "no managed field is shown")
-    // The capture recorded the session's password as REDACTED, which the store masks as it would the password.
-    const session = { ...(recorded.spec?.session as Record<string, unknown>), password: "••••••••" }
+    // The capture recorded the session's password and its portal client's secret as REDACTED,
+    // which the store masks as it would the real values.
+    const recordedSession = recorded.spec?.session as Record<string, unknown>
+    const env = (recordedSession.env as { name: string; value?: string }[]).map((entry) =>
+      entry.name === "PORTAL_CLIENT_SECRET" ? { ...entry, value: "••••••••" } : entry,
+    )
+    const session = { ...recordedSession, password: "••••••••", env }
     assert.deepEqual(load(rows.join("\n")), withoutManagedFields({ ...recorded, spec: { ...recorded.spec, session } }))
   })
 
