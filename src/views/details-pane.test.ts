@@ -90,11 +90,11 @@ describe("the details pane", () => {
     assert.ok(app.cell(status.x, status.y).underline)
   })
 
-  test("shows a portal's phase, message, URL, namespace, workshops, environments, sessions and admin password", async () => {
+  test("shows a portal's phase, message, URL, namespace, workshops, environments, sessions, access code and admin password", async () => {
     const { app } = await open("healthy-install", { columns: 120, rows: 40 })
     app.press("down")
     assert.equal(title(app), "TrainingPortal solo-io")
-    assert.deepEqual(pane(app).slice(0, 20), [
+    assert.deepEqual(pane(app).slice(0, 21), [
       "1 Status 2 Events 3 Pods 4 YAML",
       "",
       "Phase Running",
@@ -114,6 +114,7 @@ describe("the details pane", () => {
       "lab-c02-delegate-from-a-coding-agent",
       "Environments 11",
       "Sessions none",
+      "Access code –",
       "Admin password •••••••• y copies it",
     ])
     const phase = app.find("Running")

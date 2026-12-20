@@ -2,6 +2,7 @@ import { drawBox, type Frame, type Rect, ScrollArea, type StyleInput, Tabs, text
 import type { AdminSecret } from "../actions/local-actions.ts"
 import type { KubeObject } from "../sources/kube.ts"
 import type { PhaseGroup } from "../store/phase.ts"
+import { SECRET_MASK } from "../store/inline-secrets.ts"
 import type { Health, InstallerCondition, InstallerStatus } from "../store/installer.ts"
 import { HEALTH, type NodeDetails, type SessionCount, type Store } from "../store/store.ts"
 import { NONE } from "../words.ts"
@@ -57,6 +58,8 @@ export interface StatusField {
   heading?: boolean
   /** The Secret a copy reads the admin password from, in place of the value, which only masks it. */
   adminSecret?: AdminSecret
+  /** Whether the value only masks a secret, so that a copy has nothing to take. */
+  masked?: boolean
 }
 
 /**
@@ -201,7 +204,14 @@ function adminPasswordField(
   if (namespace === undefined || secret === undefined) {
     return { label: "Admin password", value: NONE }
   }
-  return { label: "Admin password", value: "••••••••  y copies it", adminSecret: { portal, namespace, name: secret } }
+  return { label: "Admin password", value: `${SECRET_MASK}  y copies it`, adminSecret: { portal, namespace, name: secret } }
+}
+
+/** A portal's event access code, which the Status shows masked, with the key that reveals it. */
+function accessCodeField(accessCode: boolean): StatusField {
+  return accessCode
+    ? { label: "Access code", value: `${SECRET_MASK}  x reveals it`, masked: true }
+    : { label: "Access code", value: NONE }
 }
 
 /** A list of names, one a line, or "–" when there are none. */
@@ -224,6 +234,7 @@ function statusFields(theme: Theme, details: NodeDetails): StatusField[] {
         { label: "Workshops", value: names(details.workshops) },
         { label: "Environments", value: String(details.environments) },
         { label: "Sessions", value: sessionCounts(details.sessions) },
+        accessCodeField(details.accessCode),
         adminPasswordField(details.name, details.namespace, details.adminSecret),
       ]
     case "WorkshopEnvironment":

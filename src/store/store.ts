@@ -8,7 +8,7 @@ import {
 } from "../sources/kube.ts"
 import type { PodScope } from "../sources/pods.ts"
 import { NONE, plural } from "../words.ts"
-import { withoutInlineSecrets } from "./inline-secrets.ts"
+import { ACCESS_CODE, setsSecret, withoutInlineSecrets } from "./inline-secrets.ts"
 import { type Health, healthOf, installerChanges, installerKind, installerStatus, isInstaller } from "./installer.ts"
 import { nodeIdOf, splitNodeId } from "./node-id.ts"
 import { type PhaseGroup, phaseGroup } from "./phase.ts"
@@ -90,6 +90,8 @@ export interface PortalDetails {
   namespace: string | undefined
   /** The name of the Secret in its namespace that holds its admin credentials. */
   adminSecret: string | undefined
+  /** Whether its spec sets an event access code, which the store holds only masked. */
+  accessCode: boolean
   /** The workshops its spec lists, in its order. */
   workshops: string[]
   /** How many environments belong to it. */
@@ -856,6 +858,7 @@ export function createStore(launched = ""): Store {
       url: educates?.url,
       namespace: educates?.namespace,
       adminSecret: educates?.credentialSecrets?.admin,
+      accessCode: setsSecret(portal, ACCESS_CODE),
       workshops: (portal.spec?.workshops ?? []).map((workshop) => workshop.name ?? ""),
       environments: environments.length,
       sessions: countByPhase(environments.flatMap((environment) => sessionsOf(nameOf(environment), sessions))),

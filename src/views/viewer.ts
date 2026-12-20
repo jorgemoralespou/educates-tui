@@ -423,7 +423,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (field) {
       if (field.adminSecret) {
         report(views.actions.copyAdminPassword(field.adminSecret))
-      } else if (field.value === NONE) {
+      } else if (field.value === NONE || field.masked) {
         say(NOTHING_TO_COPY)
       } else {
         report(views.actions.copy(field.value, field.label))

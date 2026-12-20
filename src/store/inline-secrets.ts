@@ -3,12 +3,16 @@ import type { KubeObject } from "../sources/kube.ts"
 /** What a portal's inline password or client secret shows in place of its value: the Status's mask. */
 export const SECRET_MASK = "••••••••"
 
+/** Where a TrainingPortal's spec sets its event access code, which attendees type to reach it. */
+export const ACCESS_CODE: readonly string[] = ["spec", "portal", "password"]
+
 /**
- * Where a TrainingPortal can hold its credentials inline: the admin and robot passwords and the
- * robot client's secret, in its spec, as the deprecated `credentials` and `clients` fields set
- * them, and in its status, where older releases reported them.
+ * Where a TrainingPortal can hold its credentials inline: its event access code, and the admin
+ * and robot passwords and the robot client's secret, in its spec, as the deprecated `credentials`
+ * and `clients` fields set them, and in its status, where older releases reported them.
  */
 const INLINE_SECRETS: readonly (readonly string[])[] = [
+  ACCESS_CODE,
   ["spec", "portal", "credentials", "admin", "password"],
   ["spec", "portal", "credentials", "robot", "password"],
   ["spec", "portal", "clients", "robot", "secret"],
@@ -46,12 +50,34 @@ function updated(value: unknown, path: readonly string[], change: (held: unknown
   return copy
 }
 
+/** What `value` holds at `path`, or undefined when it holds nothing there. */
+function heldAt(value: unknown, path: readonly string[]): unknown {
+  let held = value
+  for (const key of path) {
+    if (!isRecord(held)) {
+      return undefined
+    }
+    held = held[key]
+  }
+  return held
+}
+
+/** Whether `value` is a secret to mask: a string that isn't empty, since an empty one sets none. */
+function isSecret(value: unknown): value is string {
+  return typeof value === "string" && value !== ""
+}
+
 /** `value` with every inline secret it holds masked. */
 function masked(value: unknown): unknown {
   return INLINE_SECRETS.reduce(
-    (object, path) => updated(object, path, (held) => (typeof held === "string" ? SECRET_MASK : held)),
+    (object, path) => updated(object, path, (held) => (isSecret(held) ? SECRET_MASK : held)),
     value,
   )
+}
+
+/** Whether `object` sets a secret at `path`, which the store holds masked. */
+export function setsSecret(object: KubeObject, path: readonly string[]): boolean {
+  return isSecret(heldAt(object, path))
 }
 
 /**
