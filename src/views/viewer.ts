@@ -510,7 +510,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         }
         show(secrets)
         if (secrets === null) {
-          message = `Couldn't read ${secretNames(target.paths)} of ${target.name}.`
+          say(`Couldn't read ${secretNames(target.paths)} of ${target.name}.`)
         }
         options.redraw()
       })

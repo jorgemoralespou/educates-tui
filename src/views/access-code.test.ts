@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { describe, test } from "node:test"
+import { afterEach, describe, mock, test } from "node:test"
 import { load } from "js-yaml"
 import { createTestApp } from "tui"
 import { createFakeRunner, type FakeRunner } from "../runner/fake-runner.ts"
@@ -349,6 +349,8 @@ describe("x in the help line", () => {
 })
 
 describe("x on an access code it can't read", () => {
+  afterEach(() => mock.timers.reset())
+
   for (const { name, script } of [
     {
       name: "kubectl fails, even with the code in its stderr",
@@ -380,6 +382,20 @@ describe("x on an access code it can't read", () => {
       assert.ok(!app.screen().join("\n").includes(ACCESS_CODE))
     })
   }
+
+  test("says so in the help line for 3 seconds, which bring the keys back", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 })
+    const { app, runner, scenario } = await open("healthy-install")
+    scenario.print("watch.trainingportals", { type: "MODIFIED", object: withAccessCode(ACCESS_CODE) })
+    runner.on(portalRead(scenario)).fails("error: it broke\n", 1)
+    press(app, "down", "tab", "x")
+    await flush()
+    assert.equal(helpLine(app), "Couldn't read the access code of solo-io.")
+    mock.timers.tick(2999)
+    assert.equal(helpLine(app), "Couldn't read the access code of solo-io.")
+    mock.timers.tick(1)
+    assert.match(helpLine(app), /^↑↓ field · /)
+  })
 
   test("reads it again on the next x", async () => {
     const { app, runner, scenario } = await open("healthy-install")
