@@ -75,8 +75,12 @@ export type FieldMove = "previous" | "next" | "first" | "last"
 
 /** The details of the node selected in the tree, in tabs, with the view state they keep. */
 export interface DetailsPane {
-  /** Draws the pane in `rect`, its border included, for the node `selected` names. */
-  draw(frame: Frame, rect: Rect, selected: string): void
+  /**
+   * Draws the pane in `rect`, its border included, for the node `selected` names. The Status
+   * marks its highlighted field while the pane has the focus, or while `marked`, as while the
+   * strip has the focus.
+   */
+  draw(frame: Frame, rect: Rect, selected: string, marked: boolean): void
   /** Opens the tab `tab` names; false when the pane has no such tab. */
   open(tab: TabName): boolean
   /**
@@ -86,6 +90,8 @@ export interface DetailsPane {
   cycle(step: number): boolean
   /** Moves the highlighted field; false when it can't move that way. */
   move(to: FieldMove): boolean
+  /** Scrolls the YAML by `rows`, up when negative; false when the YAML tab isn't open. */
+  scroll(rows: number): boolean
   /** The tab drawn last. */
   tab(): TabName
   /** The tabs of the node drawn last, in their order. */
@@ -287,8 +293,9 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
   let tabs = tabsOf(null)
   let shownTab: TabName = "status"
   let offset = 0
-  /** The first row of the YAML in view. */
+  /** The first row of the YAML in view, and the last it can be, as drawn last. */
   let yamlOffset = 0
+  let yamlLimit = 0
   /** Whether the pane has the focus, in the tab it drew last: its Status, Events, Pods or YAML. */
   let hasFocus = false
   /** Whether the next draw gives the focus to the tab it opens: a tab opened while the pane had it. */
@@ -321,8 +328,8 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
     }
   }
 
-  /** Draws the Status of `shownFields`, or a hint when the node has none. */
-  function drawStatus(frame: Frame, area: Rect, shownFields: StatusField[] | null) {
+  /** Draws the Status of `shownFields`, or a hint when the node has none, its highlighted field marked while `marked` or focused. */
+  function drawStatus(frame: Frame, area: Rect, shownFields: StatusField[] | null, marked: boolean) {
     const muted = frame.theme.muted
     fields = shownFields ?? []
     highlighted = Math.max(0, Math.min(highlighted, fields.length - 1))
@@ -369,7 +376,7 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
             if (!row || !field) {
               continue
             }
-            if (viewport.focused && row.field === highlighted) {
+            if ((viewport.focused || marked) && row.field === highlighted) {
               const line = row.label.padEnd(labels) + row.line
               text(frame, x, y + at, line.padEnd(columns), frame.theme.highlight, viewport.rect)
               continue
@@ -385,6 +392,7 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
   function drawYaml(frame: Frame, area: Rect, yaml: string) {
     // The last column is kept for the scroll bar, so the rows don't wrap again when it shows.
     const rows = yamlRows(yaml, area.columns - 1)
+    yamlLimit = Math.max(0, rows.length - area.rows)
     ScrollArea.Root(
       frame,
       {
@@ -417,7 +425,7 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
     return object ? yamlOf(object) : null
   }
 
-  function draw(frame: Frame, rect: Rect, selected: string) {
+  function draw(frame: Frame, rect: Rect, selected: string, marked: boolean) {
     if (selected !== shownNode) {
       shownNode = selected
       highlighted = 0
@@ -465,9 +473,9 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
     if (yaml !== null) {
       drawYaml(frame, body, yaml)
     } else if (health) {
-      drawStatus(frame, body, healthFields(frame.theme, health))
+      drawStatus(frame, body, healthFields(frame.theme, health), marked)
     } else {
-      drawStatus(frame, body, details ? statusFields(frame.theme, details) : null)
+      drawStatus(frame, body, details ? statusFields(frame.theme, details) : null, marked)
     }
     hasFocus = refocused(frame, BODY) || hasFocus
   }
@@ -523,6 +531,13 @@ export function createDetailsPane(store: Store, pods: PodsTab, keys: ReadonlyMap
       const next = { previous: highlighted - 1, next: highlighted + 1, first: 0, last }[to]
       highlighted = Math.max(0, Math.min(last, next))
       reveal = true
+      return true
+    },
+    scroll: (rows) => {
+      if (shownTab !== "yaml") {
+        return false
+      }
+      yamlOffset = Math.max(0, Math.min(yamlLimit, yamlOffset + rows))
       return true
     },
     tab: () => shownTab,

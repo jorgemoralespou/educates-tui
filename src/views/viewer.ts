@@ -62,7 +62,7 @@ const EVENTS = "events"
 const PODS = "pods"
 /** The scope of the keys that work while the details pane has the focus on its YAML tab. */
 const YAML = "yaml"
-/** The scope of the keys that cycle the details pane's tabs: while the tree or the details pane has the focus. */
+/** The scope of the keys that cycle the details pane's tabs: while the tree, the details pane or the strip has the focus. */
 const TABS = "tabs"
 /** The scope of the keys that work while the stream pane has the focus. */
 const STREAM = "stream"
@@ -89,6 +89,12 @@ const TAB_KEYS = new Map<string, TabName>([
   ["events", "events"],
   ["pods", "pods"],
   ["yaml", "yaml"],
+])
+
+/** The rows the YAML scrolls, by the action of the keys that stand for them. */
+const SCROLLS = new Map<string, number>([
+  ["scroll-up", -1],
+  ["scroll-down", 1],
 ])
 
 /** The tabs Left and Right move to, by the action of the keys: the previous one or the next. */
@@ -118,7 +124,8 @@ const keymap = createKeymap([
   { keys: "up", action: "up", description: "move up", scope: TREE },
   { keys: "down", action: "down", description: "move down", scope: TREE },
   { keys: "enter", action: "toggle", description: "expand or collapse", scope: TREE },
-  // The Status's viewport leaves the arrows to the app, which moves the highlighted field with them.
+  // The Status's viewport leaves the arrows to the app, which moves the highlighted field with
+  // them, as it does while the strip, which takes no keys, has the focus.
   { keys: "up", action: "previous-field", description: "previous field", scope: DETAILS },
   { keys: "down", action: "next-field", description: "next field", scope: DETAILS },
   { keys: "home", action: "first-field", description: "first field", scope: DETAILS },
@@ -128,11 +135,14 @@ const keymap = createKeymap([
   { keys: "down", action: "next-event", description: "next event", scope: EVENTS },
   { keys: "up", action: "previous-pod", description: "previous pod", scope: PODS },
   { keys: "down", action: "next-pod", description: "next pod", scope: PODS },
+  // The YAML's viewport scrolls with the arrows itself while it has the focus; while the strip
+  // has it, the app scrolls the YAML with them.
   { keys: "up", action: "scroll-up", description: "scroll up", scope: YAML },
   { keys: "down", action: "scroll-down", description: "scroll down", scope: YAML },
   { keys: "up", action: "stream-up", description: "scroll up", scope: STREAM },
   { keys: "down", action: "stream-down", description: "scroll down", scope: STREAM },
-  // The explorer leaves Left and Right to the app, and the Status, the tables and the YAML don't take them.
+  // The explorer leaves Left and Right to the app, and the strip, the Status, the tables and the
+  // YAML don't take them.
   { keys: "left", action: "previous-tab", description: "previous tab", scope: TABS },
   { keys: "right", action: "next-tab", description: "next tab", scope: TABS },
   // The filter's input takes Enter, and its layer Escape: these are here for the help.
@@ -224,6 +234,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
   let helpOpen = false
   /** Whether the details pane shows the strip: from when the strip takes the focus until the tree does. */
   let stripSelected = false
+  /** Whether the strip has the focus, as drawn last: the keys of the details pane's open tab then act on it. */
+  let stripFocused = false
+  /** Whether the details pane was drawn in the last frame, whose tabs the keys `1` to `4` open. */
+  let detailsDrawn = false
   let streamMode: StreamMode = "shown"
   /** The kube context in view. */
   let context = options.context
@@ -382,6 +396,10 @@ export function createViewer(options: ViewerOptions): AppOptions {
     if (fieldMove) {
       return views.details.move(fieldMove)
     }
+    const scroll = action === null ? undefined : SCROLLS.get(action)
+    if (scroll) {
+      return views.details.scroll(scroll)
+    }
     const tab = action === null ? undefined : TAB_KEYS.get(action)
     if (tab) {
       return views.details.open(tab)
@@ -423,13 +441,17 @@ export function createViewer(options: ViewerOptions): AppOptions {
     return true
   }
 
-  /** The scope of the focused pane's keys, if a pane has the focus. Only a pane drawn can have it. */
+  /**
+   * The scope of the focused pane's keys, if a pane has the focus. Only a pane drawn can have it.
+   * While the strip has the focus, the keys of the details pane's open tab act on the pane, which
+   * shows the strip.
+   */
   function focusedScope() {
     if (streamMode !== "maximized") {
       if (views.tree.focused()) {
         return TREE
       }
-      if (views.details.focused()) {
+      if (views.details.focused() || (stripFocused && detailsDrawn)) {
         const tab = views.details.tab()
         return tab === "yaml" ? YAML : tab === "events" ? EVENTS : tab === "pods" ? PODS : DETAILS
       }
@@ -552,9 +574,9 @@ export function createViewer(options: ViewerOptions): AppOptions {
       return
     }
     const muted = frame.styles.style(frame.theme.muted)
-    /** Whether the details pane is drawn, whose tabs the keys `1` to `4` open. */
-    let detailsDrawn = false
-    if (drawStrip(frame, strip, context, options.store)) {
+    detailsDrawn = false
+    stripFocused = drawStrip(frame, strip, context, options.store)
+    if (stripFocused) {
       stripSelected = true
     }
     if (!explorer) {
@@ -572,7 +594,7 @@ export function createViewer(options: ViewerOptions): AppOptions {
         if (views.tree.focused()) {
           stripSelected = false
         }
-        views.details.draw(frame, detailsPane, selectedNode())
+        views.details.draw(frame, detailsPane, selectedNode(), stripFocused)
         detailsDrawn = true
         if (views.details.showsAge()) {
           redrawAtNextSecond()

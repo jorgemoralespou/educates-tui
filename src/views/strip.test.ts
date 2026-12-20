@@ -504,3 +504,94 @@ describe("the strip's details", () => {
     assert.ok(pane(app).includes("LookupService Installing"))
   })
 })
+
+/** The details pane's rows that are drawn highlighted, as `pane` gives them. */
+function highlightedRows(app: TestApp) {
+  // Inside the border and the pane's padding.
+  const x = (app.screen()[1] ?? "").indexOf("╭", 1) + 2
+  return pane(app).filter((_, row) => app.cell(x, row + 2).inverse)
+}
+
+/** The help line, the screen's last row. */
+function helpLine(app: TestApp) {
+  return app.screen().at(-1)?.trim() ?? ""
+}
+
+describe("the strip's keys", () => {
+  afterEach(() => mock.timers.reset())
+
+  /** Opens `name` with the strip focused, on a screen too short for the whole Status. */
+  async function focused(name: string) {
+    const opened = await open(name, undefined, 240)
+    opened.app.resize(240, 40)
+    opened.app.press("shift+tab")
+    assert.equal(opened.app.focused(), "strip/content")
+    assert.equal(detailsTitle(opened.app), "Health")
+    return opened
+  }
+
+  test("move and mark the Health's fields with Up and Down, and go to the first and last with Home and End", async () => {
+    const { app } = await focused("healthy-install")
+    assert.deepEqual(highlightedRows(app), ["EducatesClusterConfig Ready"], "the first field is marked")
+    app.press("down")
+    assert.deepEqual(highlightedRows(app), ["Mode Managed"])
+    app.press("down")
+    assert.deepEqual(highlightedRows(app)[0], "PackageImageMountAvailable True · ClusterSupportsImageVolumes")
+    app.press("up")
+    assert.deepEqual(highlightedRows(app), ["Mode Managed"])
+    app.press("end")
+    assert.deepEqual(
+      highlightedRows(app),
+      ["Ready True · LookupServiceReady", "lookup-service is installed and rolled out", "since 2026-12-16T09:48:18Z"],
+      "the last field is marked and scrolled into view",
+    )
+    app.press("home")
+    assert.deepEqual(highlightedRows(app), ["EducatesClusterConfig Ready"])
+    assert.equal(app.focused(), "strip/content", "the strip keeps the focus")
+  })
+
+  test("scroll the Health's YAML with Up and Down", async () => {
+    const { app } = await focused("healthy-install")
+    app.press("4")
+    const rows = tabRows(app)
+    assert.equal(rows[0], "apiVersion: config.educates.dev/v1alpha1")
+    app.press("down")
+    app.press("down")
+    assert.equal(tabRows(app)[0], rows[2])
+    app.press("up")
+    assert.equal(tabRows(app)[0], rows[1])
+    assert.equal(app.focused(), "strip/content", "the strip keeps the focus")
+  })
+
+  test("cycle the Health's Status and YAML with Left and Right, wrapping, and Tab still moves on to the tree", async () => {
+    const { app } = await focused("healthy-install")
+    const open = () => (pane(app).at(2)?.startsWith("EducatesClusterConfig ") ? "Status" : tabRows(app)[0])
+    const shown = ["right", "right", "left", "left"].map((key) => {
+      app.press(key)
+      return open()
+    })
+    assert.deepEqual(shown, [
+      "apiVersion: config.educates.dev/v1alpha1",
+      "Status",
+      "apiVersion: config.educates.dev/v1alpha1",
+      "Status",
+    ])
+    assert.equal(app.focused(), "strip/content", "the strip keeps the focus")
+
+    app.press("tab")
+    assert.equal(app.focused(), "tree/content")
+    assert.equal(detailsTitle(app), "Details", "the tree's selection, the Portals root, is shown")
+  })
+
+  test("are named in the help line: the Status's, then the YAML's", async () => {
+    const { app } = await focused("healthy-install")
+    assert.ok(
+      helpLine(app).startsWith(
+        "up previous field · down next field · home first field · end last field · left previous tab · right next tab · ? help",
+      ),
+      helpLine(app),
+    )
+    app.press("right")
+    assert.ok(helpLine(app).startsWith("up scroll up · down scroll down · left previous tab · right next tab · ? help"), helpLine(app))
+  })
+})

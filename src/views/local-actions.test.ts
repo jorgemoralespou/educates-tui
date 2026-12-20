@@ -139,18 +139,22 @@ describe("y copies", () => {
     assert.equal(helpLine(app), "Nothing to copy here.")
   })
 
-  test("nothing while the strip has the focus, and a field of its Status from the details pane", async () => {
+  test("the highlighted field of the Health's Status while the strip has the focus, and from the details pane", async () => {
     const { app, runner } = await open("healthy-install", "darwin")
     runner.on("pbcopy").returns("")
     press(app, "shift+tab", "y")
     await flush()
-    assert.deepEqual(runner.stdin, [])
-    assert.equal(helpLine(app), "Nothing to copy here.")
+    assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "Ready" }])
+    assert.equal(helpLine(app), "Copied EducatesClusterConfig.")
+    press(app, "down", "y")
+    await flush()
+    assert.deepEqual(runner.stdin[1], { line: "pbcopy", text: "Managed" })
+    assert.equal(helpLine(app), "Copied Mode.")
 
     // From the strip, Shift+Tab goes round to the stream, then to the details pane.
-    press(app, "shift+tab", "shift+tab", "y")
+    press(app, "shift+tab", "shift+tab", "home", "y")
     await flush()
-    assert.deepEqual(runner.stdin, [{ line: "pbcopy", text: "Ready" }])
+    assert.deepEqual(runner.stdin[2], { line: "pbcopy", text: "Ready" })
     assert.equal(helpLine(app), "Copied EducatesClusterConfig.")
   })
 
