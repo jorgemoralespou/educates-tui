@@ -109,6 +109,32 @@ function environmentWith(password: string, token: string): RecordedObject {
   return withSpec(recorded, { session: { ...session, password }, request: { enabled: true, token } })
 }
 
+/** The env entry whose name holds API_KEY that the recording sets to a mock value, in an environment's workshop copy. */
+const RECORDED_API_KEY = "MOCK_LLM_API_KEY"
+
+/** `value` with the value of every env entry named MOCK_LLM_API_KEY masked, as the store masks an API key's. */
+function withApiKeyMasked<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => withApiKeyMasked(item)) as T
+  }
+  if (value === null || typeof value !== "object") {
+    return value
+  }
+  const record = value as Record<string, unknown>
+  if (record.name === RECORDED_API_KEY && typeof record.value === "string") {
+    return { ...record, value: "••••••••" } as T
+  }
+  return Object.fromEntries(Object.entries(record).map(([key, held]) => [key, withApiKeyMasked(held)])) as T
+}
+
+/**
+ * The recorded environment solo-io-w01 as the store holds it: its sessions' password and request
+ * token masked, and the API key its workshop copy sets.
+ */
+function maskedEnvironment(): RecordedObject {
+  return withApiKeyMasked(environmentWith(MASK, MASK))
+}
+
 /** The first recorded document of session-lifecycle's session. */
 function recordedSession(scenario: Scenario): RecordedObject {
   const added = scenario.documents.find((document) => document.watch === "watch.workshopsessions")
@@ -157,7 +183,7 @@ describe("an environment's session password and request token", () => {
     for (const secret of [ENVIRONMENT_PASSWORD, REQUEST_TOKEN]) {
       assert.ok(!screen.includes(secret), `the screen shows ${secret}`)
     }
-    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+    assert.deepEqual(shownObject(app), maskedEnvironment())
   })
 
   test("never reach the store", async () => {
@@ -240,7 +266,7 @@ describe("x in an environment's YAML", () => {
     runner.on(environmentRead(scenario)).returns(JSON.stringify(environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN)))
     app.press("x")
     await flush()
-    const masked = environmentWith(MASK, MASK)
+    const masked = maskedEnvironment()
     const revealed = { ...masked, spec: environmentWith(ENVIRONMENT_PASSWORD, REQUEST_TOKEN).spec }
     assert.deepEqual(shownObject(app), revealed, "the spec shows both, the annotation still masks them")
     assert.deepEqual(reads(runner), [environmentRead(scenario)])
@@ -309,7 +335,7 @@ describe("x on a session or an environment it can't read", () => {
     await flush()
     assert.equal(helpLine(app), "Couldn't read the password and request token of solo-io-w01.")
     assert.ok(!app.screen().join("\n").includes(REQUEST_TOKEN))
-    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+    assert.deepEqual(shownObject(app), maskedEnvironment())
   })
 
   test("says only that it couldn't read a session's password", async () => {
@@ -365,7 +391,7 @@ describe("an environment's revealed credentials", () => {
     await flush()
     assert.ok(app.screen().join("\n").includes(REQUEST_TOKEN))
     press(app, "shift+tab", "down", "up")
-    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+    assert.deepEqual(shownObject(app), maskedEnvironment())
     assert.ok(!app.screen().join("\n").includes(REQUEST_TOKEN))
   })
 
@@ -411,7 +437,7 @@ describe("an environment's revealed credentials", () => {
     next.print("watch.workshopenvironments", environment)
     press(app, "down", "down", "4")
     assert.match(app.screen()[0] ?? "", /^ context solo-01\b/)
-    assert.deepEqual(shownObject(app), environmentWith(MASK, MASK))
+    assert.deepEqual(shownObject(app), maskedEnvironment())
     assert.ok(!app.screen().join("\n").includes(REQUEST_TOKEN))
   })
 })

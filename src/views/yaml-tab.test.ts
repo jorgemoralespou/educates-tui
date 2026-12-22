@@ -79,6 +79,24 @@ function listed(scenario: string, resource: string, name: string): RecordedObjec
   return object
 }
 
+/** The env entry whose name holds API_KEY that the recording sets to a mock value, in an environment's workshop copy. */
+const RECORDED_API_KEY = "MOCK_LLM_API_KEY"
+
+/** `value` with the value of every env entry named MOCK_LLM_API_KEY masked, as the store masks an API key's. */
+function withApiKeyMasked<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => withApiKeyMasked(item)) as T
+  }
+  if (value === null || typeof value !== "object") {
+    return value
+  }
+  const record = value as Record<string, unknown>
+  if (record.name === RECORDED_API_KEY && typeof record.value === "string") {
+    return { ...record, value: "••••••••" } as T
+  }
+  return Object.fromEntries(Object.entries(record).map(([key, held]) => [key, withApiKeyMasked(held)])) as T
+}
+
 /** A recorded object as the YAML tab shows it: without its managed fields. */
 function withoutManagedFields(object: RecordedObject) {
   const { managedFields: _managedFields, ...metadata } = object.metadata
@@ -163,7 +181,7 @@ describe("the YAML tab", () => {
     app.press("down")
     app.press("down")
     app.press("4")
-    const expected = listed("healthy-install", "workshopenvironments", "solo-io-w01")
+    const expected = withApiKeyMasked(listed("healthy-install", "workshopenvironments", "solo-io-w01"))
     assert.deepEqual(load(tabRows(app).join("\n")), expected)
   })
 

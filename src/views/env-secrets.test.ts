@@ -26,6 +26,7 @@ const WHOLE = { columns: 4400, rows: 200 }
 const CLIENT_SECRET = "fake-portal-client-secret" // betterleaks:allow
 const SERVICES_PASSWORD = "fake-services-password" // betterleaks:allow
 const GIT_TOKEN = "fake-git-token" // betterleaks:allow
+const REGISTRY_API_KEY = "fake-registry-api-key" // betterleaks:allow
 const SESSION_PASSWORD = "fake-session-dashboard-password" // betterleaks:allow
 const API_TOKEN = "fake-environment-api-token" // betterleaks:allow
 const COPY_SECRET = "fake-workshop-copy-secret" // betterleaks:allow
@@ -147,11 +148,12 @@ function recordedEnv(scenario: Scenario): EnvEntry[] {
  * The recorded session's env with fake values: its portal client's secret, and entries whose
  * names look like secrets in other cases, one that names a Secret, and one that doesn't look like one.
  */
-function fakeSessionEnv(scenario: Scenario, secret: string, password: string, token: string): EnvEntry[] {
+function fakeSessionEnv(scenario: Scenario, secret: string, password: string, token: string, apiKey: string): EnvEntry[] {
   return [
     ...withValues(recordedEnv(scenario), { PORTAL_CLIENT_SECRET: secret }),
     { name: "services_password", value: password },
     { name: "Git_Token", value: token },
+    { name: "Registry_Api_Key", value: apiKey },
     { name: "VAULT_SECRET", valueFrom: { secretKeyRef: { name: "vault", key: "secret" } } },
     { name: "GREETING", value: "hello" },
   ]
@@ -167,7 +169,8 @@ function sessionWith(scenario: Scenario, password: string, env: readonly EnvEntr
 
 /** The hand-made session, its secret-looking env values fake. */
 function fakeSession(scenario: Scenario) {
-  return sessionWith(scenario, SESSION_PASSWORD, fakeSessionEnv(scenario, CLIENT_SECRET, SERVICES_PASSWORD, GIT_TOKEN))
+  const env = fakeSessionEnv(scenario, CLIENT_SECRET, SERVICES_PASSWORD, GIT_TOKEN, REGISTRY_API_KEY)
+  return sessionWith(scenario, SESSION_PASSWORD, env)
 }
 
 /** The keys that select session-lifecycle's session in the tree, its environment expanded. */
@@ -275,7 +278,7 @@ function workshopWith(password: string): RecordedObject {
 }
 
 /** The fake values the test objects set, none of which may show. */
-const FAKES = [CLIENT_SECRET, SERVICES_PASSWORD, GIT_TOKEN, API_TOKEN, COPY_SECRET, REGISTRY_PASSWORD]
+const FAKES = [CLIENT_SECRET, SERVICES_PASSWORD, GIT_TOKEN, REGISTRY_API_KEY, API_TOKEN, COPY_SECRET, REGISTRY_PASSWORD]
 
 /** Asserts that none of the fake env values shows on the screen. */
 function noneShown(app: TestApp) {
@@ -306,7 +309,7 @@ describe("a session's secret-looking env values", () => {
   test("show masked in its YAML, whatever their names' case, and the other entries as they are", async () => {
     const { app, scenario } = await sessionYaml()
     noneShown(app)
-    const expected = fakeSessionEnv(scenario, MASK, MASK, MASK)
+    const expected = fakeSessionEnv(scenario, MASK, MASK, MASK, MASK)
     const shown = shownObject(app)
     assert.deepEqual(at(shown, "spec", "session", "env"), expected)
     assert.deepEqual(at(annotated(shown, KOPF), "spec", "session", "env"), expected)
@@ -336,7 +339,7 @@ describe("a session's secret-looking env values", () => {
     assert.ok(runner.started.includes(read), "x read the session")
     const shown = shownObject(app)
     assert.equal(at(shown, "spec", "session", "password"), SESSION_PASSWORD, "x shows the password")
-    assert.deepEqual(at(shown, "spec", "session", "env"), fakeSessionEnv(scenario, MASK, MASK, MASK))
+    assert.deepEqual(at(shown, "spec", "session", "env"), fakeSessionEnv(scenario, MASK, MASK, MASK, MASK))
     noneShown(app)
     app.press("y")
     await flush()
@@ -357,8 +360,20 @@ describe("an environment's secret-looking env values", () => {
     assert.deepEqual(at(annotated(shown, KOPF), "spec", "session", "env"), environmentEnv(MASK))
     assert.deepEqual(
       at(shown, "status", "educates", "workshop", "spec", "session", "env"),
-      workshopCopyEnv(recorded, MASK),
+      withValues(workshopCopyEnv(recorded, MASK), { MOCK_LLM_API_KEY: MASK }),
     )
+  })
+
+  test("show masked an API key's value that the recorded workshop copy holds in plain text", async () => {
+    const { app } = await environmentYaml()
+    const recorded = listed("healthy-install", "workshopenvironments", "solo-io-w01")
+    const named = (env: unknown) =>
+      (Array.isArray(env) ? (env as EnvEntry[]) : []).find((entry) => entry.name === "MOCK_LLM_API_KEY")
+    const copyEnv = (object: unknown) => at(object, "status", "educates", "workshop", "spec", "session", "env")
+    const value = named(copyEnv(recorded))?.value
+    assert.ok(typeof value === "string" && value !== "" && value !== MASK, "the recording holds the API key's value")
+    assert.equal(named(copyEnv(shownObject(app)))?.value, MASK)
+    assert.ok(!app.screen().join("\n").includes(value), "the screen shows the recorded API key's value")
   })
 
   test("never reach the store", async () => {

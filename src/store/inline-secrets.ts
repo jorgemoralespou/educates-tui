@@ -145,9 +145,12 @@ function isSecret(value: unknown): value is string {
 }
 
 /** The words that make an env entry's name look like a secret's, in any case. */
-const SECRET_WORDS = ["SECRET", "PASSWORD", "TOKEN"]
+const SECRET_WORDS = ["SECRET", "PASSWORD", "TOKEN", "API_KEY"]
 
-/** Whether an env entry's name looks like a secret's: it contains SECRET, PASSWORD or TOKEN, in any case. */
+/**
+ * Whether an env entry's name looks like a secret's: it contains SECRET, PASSWORD, TOKEN or
+ * API_KEY, in any case.
+ */
 function namesSecret(name: unknown): boolean {
   const upper = typeof name === "string" ? name.toUpperCase() : ""
   return SECRET_WORDS.some((word) => upper.includes(word))
