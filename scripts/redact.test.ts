@@ -13,6 +13,7 @@ describe("redact", () => {
       { name: "PORTAL_CLIENT_SECRET", value: "fake-client-secret" },
       { name: "SERVICES_PASSWORD", value: "fake-services-password" },
       { name: "registry_token", value: "fake-registry-token" },
+      { name: "Mock_Llm_Api_Key", value: "fake-llm-api-key" }, // betterleaks:allow
       { name: "WORKSHOP_NAME", value: "lab-a01" },
     ]
     const redacted = JSON.parse(redact(JSON.stringify({ env }, null, 4)))
@@ -20,6 +21,7 @@ describe("redact", () => {
       { name: "PORTAL_CLIENT_SECRET", value: "REDACTED" },
       { name: "SERVICES_PASSWORD", value: "REDACTED" },
       { name: "registry_token", value: "REDACTED" },
+      { name: "Mock_Llm_Api_Key", value: "REDACTED" },
       { name: "WORKSHOP_NAME", value: "lab-a01" },
     ])
   })
@@ -30,11 +32,17 @@ describe("redact", () => {
   })
 
   test("replaces it inside an escaped JSON string, as an annotation holds one", () => {
-    const annotation = JSON.stringify({ env: [{ name: "PORTAL_CLIENT_SECRET", value: "fake-client-secret" }] })
-    const object = JSON.stringify({ metadata: { annotations: { applied: annotation } } })
+    const env = [
+      { name: "PORTAL_CLIENT_SECRET", value: "fake-client-secret" },
+      { name: "MOCK_LLM_API_KEY", value: "fake-llm-api-key" }, // betterleaks:allow
+    ]
+    const object = JSON.stringify({ metadata: { annotations: { applied: JSON.stringify({ env }) } } })
     const redacted = JSON.parse(redact(object))
     assert.deepEqual(JSON.parse(redacted.metadata.annotations.applied), {
-      env: [{ name: "PORTAL_CLIENT_SECRET", value: "REDACTED" }],
+      env: [
+        { name: "PORTAL_CLIENT_SECRET", value: "REDACTED" },
+        { name: "MOCK_LLM_API_KEY", value: "REDACTED" },
+      ],
     })
   })
 
