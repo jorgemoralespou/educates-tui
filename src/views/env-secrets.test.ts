@@ -144,16 +144,36 @@ function recordedEnv(scenario: Scenario): EnvEntry[] {
   return env as EnvEntry[]
 }
 
+/** The values the hand-made session's env sets for its entries whose names look like secrets. */
+interface SessionEnvSecrets {
+  clientSecret: string
+  password: string
+  token: string
+  apiKey: string
+}
+
+/** The hand-made session's env secrets, as the cluster holds them. */
+const FAKE_SESSION_SECRETS: SessionEnvSecrets = {
+  clientSecret: CLIENT_SECRET,
+  password: SERVICES_PASSWORD,
+  token: GIT_TOKEN,
+  apiKey: REGISTRY_API_KEY,
+}
+
+/** The hand-made session's env secrets, as the store holds them. */
+const MASKED_SESSION_SECRETS: SessionEnvSecrets = { clientSecret: MASK, password: MASK, token: MASK, apiKey: MASK }
+
 /**
- * The recorded session's env with fake values: its portal client's secret, and entries whose
- * names look like secrets in other cases, one that names a Secret, and one that doesn't look like one.
+ * The recorded session's env with `secrets` as values: its portal client's secret, and entries
+ * whose names look like secrets in other cases, one that names a Secret, and one that doesn't
+ * look like one.
  */
-function fakeSessionEnv(scenario: Scenario, secret: string, password: string, token: string, apiKey: string): EnvEntry[] {
+function fakeSessionEnv(scenario: Scenario, secrets: SessionEnvSecrets): EnvEntry[] {
   return [
-    ...withValues(recordedEnv(scenario), { PORTAL_CLIENT_SECRET: secret }),
-    { name: "services_password", value: password },
-    { name: "Git_Token", value: token },
-    { name: "Registry_Api_Key", value: apiKey },
+    ...withValues(recordedEnv(scenario), { PORTAL_CLIENT_SECRET: secrets.clientSecret }),
+    { name: "services_password", value: secrets.password },
+    { name: "Git_Token", value: secrets.token },
+    { name: "Registry_Api_Key", value: secrets.apiKey },
     { name: "VAULT_SECRET", valueFrom: { secretKeyRef: { name: "vault", key: "secret" } } },
     { name: "GREETING", value: "hello" },
   ]
@@ -169,8 +189,7 @@ function sessionWith(scenario: Scenario, password: string, env: readonly EnvEntr
 
 /** The hand-made session, its secret-looking env values fake. */
 function fakeSession(scenario: Scenario) {
-  const env = fakeSessionEnv(scenario, CLIENT_SECRET, SERVICES_PASSWORD, GIT_TOKEN, REGISTRY_API_KEY)
-  return sessionWith(scenario, SESSION_PASSWORD, env)
+  return sessionWith(scenario, SESSION_PASSWORD, fakeSessionEnv(scenario, FAKE_SESSION_SECRETS))
 }
 
 /** The keys that select session-lifecycle's session in the tree, its environment expanded. */
@@ -309,7 +328,7 @@ describe("a session's secret-looking env values", () => {
   test("show masked in its YAML, whatever their names' case, and the other entries as they are", async () => {
     const { app, scenario } = await sessionYaml()
     noneShown(app)
-    const expected = fakeSessionEnv(scenario, MASK, MASK, MASK, MASK)
+    const expected = fakeSessionEnv(scenario, MASKED_SESSION_SECRETS)
     const shown = shownObject(app)
     assert.deepEqual(at(shown, "spec", "session", "env"), expected)
     assert.deepEqual(at(annotated(shown, KOPF), "spec", "session", "env"), expected)
@@ -339,7 +358,7 @@ describe("a session's secret-looking env values", () => {
     assert.ok(runner.started.includes(read), "x read the session")
     const shown = shownObject(app)
     assert.equal(at(shown, "spec", "session", "password"), SESSION_PASSWORD, "x shows the password")
-    assert.deepEqual(at(shown, "spec", "session", "env"), fakeSessionEnv(scenario, MASK, MASK, MASK, MASK))
+    assert.deepEqual(at(shown, "spec", "session", "env"), fakeSessionEnv(scenario, MASKED_SESSION_SECRETS))
     noneShown(app)
     app.press("y")
     await flush()
