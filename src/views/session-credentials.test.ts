@@ -109,22 +109,28 @@ function environmentWith(password: string, token: string): RecordedObject {
   return withSpec(recorded, { session: { ...session, password }, request: { enabled: true, token } })
 }
 
-/** The env entry whose name holds API_KEY that the recording sets to a mock value, in an environment's workshop copy. */
-const RECORDED_API_KEY = "MOCK_LLM_API_KEY"
+/**
+ * The name of the env entry whose name holds API_KEY that the recording sets to a plain value, in
+ * solo-io-w01's copy of its workshop.
+ */
+const RECORDED_API_KEY_NAME = "MOCK_LLM_API_KEY"
 
-/** `value` with the value of every env entry named MOCK_LLM_API_KEY masked, as the store masks an API key's. */
-function withApiKeyMasked<T>(value: T): T {
+/**
+ * `value` with the value of every env entry named MOCK_LLM_API_KEY masked, at any depth, as the
+ * store masks the one in solo-io-w01's copy of its workshop.
+ */
+function withRecordedApiKeyMasked<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map((item: unknown) => withApiKeyMasked(item)) as T
+    return value.map((item: unknown) => withRecordedApiKeyMasked(item)) as T
   }
   if (value === null || typeof value !== "object") {
     return value
   }
   const record = value as Record<string, unknown>
-  if (record.name === RECORDED_API_KEY && typeof record.value === "string") {
-    return { ...record, value: "••••••••" } as T
+  if (record.name === RECORDED_API_KEY_NAME && typeof record.value === "string") {
+    return { ...record, value: MASK } as T
   }
-  return Object.fromEntries(Object.entries(record).map(([key, held]) => [key, withApiKeyMasked(held)])) as T
+  return Object.fromEntries(Object.entries(record).map(([key, held]) => [key, withRecordedApiKeyMasked(held)])) as T
 }
 
 /**
@@ -132,7 +138,7 @@ function withApiKeyMasked<T>(value: T): T {
  * token masked, and the API key its workshop copy sets.
  */
 function maskedEnvironment(): RecordedObject {
-  return withApiKeyMasked(environmentWith(MASK, MASK))
+  return withRecordedApiKeyMasked(environmentWith(MASK, MASK))
 }
 
 /** The first recorded document of session-lifecycle's session. */
