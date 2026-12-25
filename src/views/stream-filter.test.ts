@@ -119,6 +119,24 @@ function stream(app: TestApp) {
     .filter((line) => line !== "")
 }
 
+/**
+ * The most frames the filter may take to test the stream: at the slowest it tests one batch of
+ * 1,024 entries a frame, so a full stream of 10,000 takes ten.
+ */
+const SCAN_FRAMES = 100
+
+/**
+ * Draws what changed, then the frames the filter asks for while it tests the stream a few
+ * milliseconds a frame, as a terminal would, until it has tested every entry.
+ */
+function scanned(app: TestApp) {
+  app.settle()
+  for (let frames = 0; app.frame.animating; frames++) {
+    assert.ok(frames < SCAN_FRAMES, `the filter tests every entry in ${SCAN_FRAMES} frames`)
+    app.advance(1000 / 60)
+  }
+}
+
 describe("the stream's filter", () => {
   afterEach(() => mock.timers.reset())
 
@@ -252,8 +270,12 @@ describe("the stream's filter", () => {
     assert.deepEqual(runner.started.slice(started), [], "o and y run nothing")
     assert.deepEqual(stream(app), ["No entries match.", `/ ${typed}`])
   })
-  test("keeps showing only the entries that match as the oldest are dropped", async () => {
+  test("keeps showing only the entries that match as the oldest are dropped", async (t) => {
     const { app, scenario, store, quietly } = await open()
+    // The filter finds its few milliseconds a frame always spent, as on a loaded machine: it tests
+    // one batch of entries a frame.
+    let now = 0
+    t.mock.method(performance, "now", () => (now += 1000))
     const session = scenario.documents.find((document) => document.watch === "watch.workshopsessions")?.value
     assert.ok(session)
     /** Prints sessions `from` to `to`, every hundredth named so that the filter keeps it. */
@@ -270,10 +292,12 @@ describe("the stream's filter", () => {
     app.type("keep")
     app.press("enter")
     quietly(() => create(0, 9900))
+    scanned(app)
     assert.equal(stream(app).at(-1), "16:56:25  WorkshopSession solo-io-w05-keep09800  created")
     // The summary line, the eight recorded entries and 10,100 sessions: the oldest 109 are dropped.
     quietly(() => create(9900, 10_100))
     assert.equal(store.stream()[0]?.seq, 109)
+    scanned(app)
     const shown = stream(app)
     assert.deepEqual(shown.slice(-3), [
       "16:56:25  WorkshopSession solo-io-w05-keep09800  created",
