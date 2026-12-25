@@ -226,9 +226,25 @@ function environmentEnv(token: string): EnvEntry[] {
   ]
 }
 
+/**
+ * The name of the env entry whose name holds API_KEY that the recording sets to a plain value, in
+ * solo-io-w01's copy of its workshop and in four Workshops.
+ */
+const RECORDED_API_KEY_NAME = "MOCK_LLM_API_KEY"
+
+/** The entry of `env` named MOCK_LLM_API_KEY, the recorded API key, or undefined. */
+function recordedApiKey(env: unknown): EnvEntry | undefined {
+  return (Array.isArray(env) ? (env as EnvEntry[]) : []).find((entry) => entry.name === RECORDED_API_KEY_NAME)
+}
+
+/** The env of an environment's copy of its workshop, as its status lists it. */
+function copyEnvOf(environment: unknown): unknown {
+  return at(environment, "status", "educates", "workshop", "spec", "session", "env")
+}
+
 /** The env of the environment's copy of its workshop: as recorded, and a value whose name looks like a secret. */
 function workshopCopyEnv(recorded: RecordedObject, secret: string): EnvEntry[] {
-  const env = at(recorded, "status", "educates", "workshop", "spec", "session", "env")
+  const env = copyEnvOf(recorded)
   assert.ok(Array.isArray(env), "the recorded environment's workshop copy lists its env")
   return [...(env as EnvEntry[]), { name: "client_secret", value: secret }]
 }
@@ -379,19 +395,16 @@ describe("an environment's secret-looking env values", () => {
     assert.deepEqual(at(annotated(shown, KOPF), "spec", "session", "env"), environmentEnv(MASK))
     assert.deepEqual(
       at(shown, "status", "educates", "workshop", "spec", "session", "env"),
-      withValues(workshopCopyEnv(recorded, MASK), { MOCK_LLM_API_KEY: MASK }),
+      withValues(workshopCopyEnv(recorded, MASK), { [RECORDED_API_KEY_NAME]: MASK }),
     )
   })
 
-  test("show masked an API key's value that the recorded workshop copy holds in plain text", async () => {
+  test("show masked the API key that the recorded workshop copy sets", async () => {
     const { app } = await environmentYaml()
     const recorded = listed("healthy-install", "workshopenvironments", "solo-io-w01")
-    const named = (env: unknown) =>
-      (Array.isArray(env) ? (env as EnvEntry[]) : []).find((entry) => entry.name === "MOCK_LLM_API_KEY")
-    const copyEnv = (object: unknown) => at(object, "status", "educates", "workshop", "spec", "session", "env")
-    const value = named(copyEnv(recorded))?.value
-    assert.ok(typeof value === "string" && value !== "" && value !== MASK, "the recording holds the API key's value")
-    assert.equal(named(copyEnv(shownObject(app)))?.value, MASK)
+    const value = recordedApiKey(copyEnvOf(recorded))?.value
+    assert.ok(typeof value === "string" && value !== "" && value !== MASK, "the recording sets the API key's value")
+    assert.equal(recordedApiKey(copyEnvOf(shownObject(app)))?.value, MASK)
     assert.ok(!app.screen().join("\n").includes(value), "the screen shows the recorded API key's value")
   })
 
@@ -431,6 +444,19 @@ describe("a workshop's secret-looking env values", () => {
     const shown = shownObject(app)
     assert.deepEqual(at(shown, "spec", "session", "env"), workshopEnv(MASK))
     assert.deepEqual(at(annotated(shown, LAST_APPLIED), "spec", "session", "env"), workshopEnv(MASK))
+  })
+
+  test("show masked the API key that a recorded workshop sets, in its spec and its last-applied annotation", async () => {
+    const { app } = await open("healthy-install")
+    const recorded = listed("healthy-install", "workshops", "lab-a01-llm-consumption")
+    const value = recordedApiKey(at(recorded, "spec", "session", "env"))?.value
+    assert.ok(typeof value === "string" && value !== "" && value !== MASK, "the recording sets the API key's value")
+    press(app, "end", "enter", "down", "down", "4")
+    const shown = shownObject(app)
+    assert.equal(at(shown, "metadata", "name"), "lab-a01-llm-consumption")
+    assert.equal(recordedApiKey(at(shown, "spec", "session", "env"))?.value, MASK)
+    assert.equal(recordedApiKey(at(annotated(shown, LAST_APPLIED), "spec", "session", "env"))?.value, MASK)
+    assert.ok(!app.screen().join("\n").includes(value), "the screen shows the recorded API key's value")
   })
 
   test("never reach the store, and x reads nothing on its YAML", async () => {
