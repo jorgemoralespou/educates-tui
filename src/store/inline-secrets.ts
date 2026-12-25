@@ -144,16 +144,16 @@ function isSecret(value: unknown): value is string {
   return typeof value === "string" && value !== ""
 }
 
-/** The words that make an env entry's name look like a secret's, in any case. */
-const SECRET_WORDS = ["SECRET", "PASSWORD", "TOKEN", "API_KEY"]
-
 /**
- * Whether an env entry's name looks like a secret's: it contains SECRET, PASSWORD, TOKEN or
- * API_KEY, in any case.
+ * The words that make an env entry's name look like a secret's, in any case: the store masks such
+ * an entry's value, and the fixtures' capture redacts it.
  */
+export const SECRET_ENV_WORDS: readonly string[] = ["SECRET", "PASSWORD", "TOKEN", "API_KEY"]
+
+/** Whether an env entry's name looks like a secret's: it contains one of `SECRET_ENV_WORDS`, in any case. */
 function namesSecret(name: unknown): boolean {
   const upper = typeof name === "string" ? name.toUpperCase() : ""
-  return SECRET_WORDS.some((word) => upper.includes(word))
+  return SECRET_ENV_WORDS.some((word) => upper.includes(word))
 }
 
 /**

@@ -3,7 +3,7 @@
  * Records kubectl output from a live cluster as test fixtures, for the fake process runner to
  * replay. It runs only `kubectl get` and `kubectl config` reads, refuses any command that names
  * Secrets, and redacts the values of password, token and client-secret keys and of env entries
- * whose name contains SECRET, PASSWORD, TOKEN or API_KEY.
+ * whose name contains one of the words the app's env mask matches, `SECRET_ENV_WORDS`.
  *
  * A capture lists every resource, watches them until Ctrl-C, SIGTERM or the duration ends, then
  * lists them again. It writes, under test/fixtures/<scenario>/:
